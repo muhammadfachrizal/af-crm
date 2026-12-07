@@ -47,13 +47,13 @@
                 href="{{ url(route('laravel-crm.dashboard')) }}"
             >
                 <img
-                    src="{{ asset('vendor/laravel-crm/img/laravel-crm-logo.png') }}"
+                    src="{{ asset('images/company-logo-dark.png') }}"
                     width="215"
                     class="block dark:hidden"
                 />
 
                 <img
-                    src="{{ asset('vendor/laravel-crm/img/laravel-crm-dark-logo.png') }}"
+                    src="{{ asset('images/company-logo-dark.png') }}"
                     width="215"
                     class="hidden dark:inline"
                 />
