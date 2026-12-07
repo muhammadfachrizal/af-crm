@@ -88,6 +88,34 @@ class ChatConversation extends Model
     /**
      * Public broadcast channel name (visitor side may not be authenticated).
      */
+    public function isWhatsApp(): bool
+    {
+        return $this->channel === 'whatsapp';
+    }
+
+    /**
+     * WhatsApp: balasan teks bebas hanya boleh dalam 24 jam sejak pesan terakhir pelanggan.
+     * Di luar itu Meta mewajibkan template yang disetujui (belum didukung di versi ini).
+     * Saluran lain: selalu terbuka (null).
+     */
+    public function replyWindowExpiresAt(): ?\Illuminate\Support\Carbon
+    {
+        if (! $this->isWhatsApp()) {
+            return null;
+        }
+
+        $last = $this->messages()->where('sender_type', 'visitor')->latest('created_at')->value('created_at');
+
+        return $last ? \Illuminate\Support\Carbon::parse($last)->addHours(24) : now()->subSecond();
+    }
+
+    public function canReply(): bool
+    {
+        $expires = $this->replyWindowExpiresAt();
+
+        return $expires === null || $expires->isFuture();
+    }
+
     public function channelName(): string
     {
         return 'crm-chat.'.$this->external_id;

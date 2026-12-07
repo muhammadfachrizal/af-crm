@@ -186,20 +186,28 @@ class InvoiceController extends ApiController
     {
         $this->authorize('update', $invoice);
 
-        $amountDue = $invoice->amount_due !== null ? $invoice->amount_due / 100 : 0;
-
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'min:0.01', 'max:'.max($amountDue, 0.01)],
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'method' => ['nullable', 'string', 'max:20'],
+            'paid_at' => ['nullable', 'date'],
+            'reference' => ['nullable', 'string', 'max:120'],
+            'notes' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $amountPaidBefore = $invoice->amount_paid !== null ? $invoice->amount_paid / 100 : 0;
-        $newAmountDue = round($amountDue - $data['amount'], 2);
-
-        $invoice->update([
-            'amount_paid' => $data['amount'] + $amountPaidBefore,
-            'amount_due' => $newAmountDue,
-            'fully_paid_at' => ($newAmountDue <= 0) ? now() : null,
-        ]);
+        // Sekarang lewat ledger pembayaran (bisa bayar sebagian). Respons tetap berupa invoice, jadi klien lama tidak rusak.
+        try {
+            app(\VentureDrake\LaravelCrm\Services\PaymentService::class)->record(
+                $invoice,
+                (float) $data['amount'],
+                $data['method'] ?? 'transfer',
+                isset($data['paid_at']) ? \Illuminate\Support\Carbon::parse($data['paid_at']) : null,
+                $data['reference'] ?? null,
+                $data['notes'] ?? null,
+                $request->user()->id
+            );
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return $this->freshInvoice($invoice);
     }
@@ -211,6 +219,8 @@ class InvoiceController extends ApiController
     public function send(Request $request, Invoice $invoice)
     {
         $this->authorize('update', $invoice);
+
+        app(\VentureDrake\LaravelCrm\Services\ApprovalService::class)->gate($invoice, 'send', auth()->id());
 
         $data = $request->validate([
             'to' => ['required', 'string'],

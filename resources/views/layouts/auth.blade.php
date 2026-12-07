@@ -17,6 +17,7 @@
 
         <!-- Styles -->
         @livewireStyles
+        @include('laravel-crm::layouts.partials.crm-theme')
 
         @include('laravel-crm::layouts.partials.favicon')
     </head>

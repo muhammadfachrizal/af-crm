@@ -136,6 +136,14 @@ class QuoteIndex extends Component
     public function accept($id): void
     {
         if ($quote = Quote::find($id)) {
+            try {
+                app(\VentureDrake\LaravelCrm\Services\ApprovalService::class)->gate($quote, 'accept', auth()->id());
+            } catch (\VentureDrake\LaravelCrm\Exceptions\ApprovalRequired $e) {
+                $this->warning($e->getMessage());
+
+                return;
+            }
+
             $quote->update([
                 'accepted_at' => Carbon::now(),
                 'pipeline_stage_id' => $this->pipeline->pipelineStages()->where('name', 'Accepted')->first()->id ?? null,

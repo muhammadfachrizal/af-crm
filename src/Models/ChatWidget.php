@@ -22,6 +22,7 @@ class ChatWidget extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'allowed_origins' => 'array',
+        'settings' => 'encrypted:array',
     ];
 
     protected $searchable = ['name'];
@@ -34,6 +35,16 @@ class ChatWidget extends Model
     public function getTable()
     {
         return config('laravel-crm.db_table_prefix').'chat_widgets';
+    }
+
+    public function isWhatsApp(): bool
+    {
+        return $this->channel === 'whatsapp';
+    }
+
+    public function setting(string $key, $default = null)
+    {
+        return ($this->settings ?? [])[$key] ?? $default;
     }
 
     public function conversations()

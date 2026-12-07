@@ -32,8 +32,11 @@
             @endscope
 
             @scope('cell_actions', $tenant)
-                <div class="flex gap-1 justify-end">
+                <div class="flex flex-wrap gap-1 justify-end">
                     <x-mary-button icon="o-arrow-right-end-on-rectangle" class="btn-ghost btn-sm" tooltip="Bekerja sebagai tenant ini" wire:click="enter({{ $tenant->id }})" />
+                    <x-mary-button icon="o-users" class="btn-ghost btn-sm" tooltip="User tenant (login sebagai, reset password)" wire:click="openUsers({{ $tenant->id }})" />
+                    <x-mary-button icon="o-circle-stack" class="btn-ghost btn-sm" tooltip="Generate data default" wire:click="openDefaults({{ $tenant->id }})" />
+                    <x-mary-button icon="o-key" class="btn-ghost btn-sm" tooltip="Sinkronkan role dari template" wire:click="syncRoles({{ $tenant->id }})" wire:confirm="Tambahkan role & permission yang kurang dari tenant template? (tidak ada yang dihapus)" />
                     <x-mary-button icon="o-pencil" class="btn-ghost btn-sm" tooltip="Ubah" wire:click="openEdit({{ $tenant->id }})" />
                     <x-mary-button :icon="$tenant->status === 'active' ? 'o-no-symbol' : 'o-check-circle'" class="btn-ghost btn-sm"
                                    :tooltip="$tenant->status === 'active' ? 'Nonaktifkan' : 'Aktifkan'"
@@ -68,7 +71,22 @@
 
             @if(! $editingId)
                 <hr class="my-2">
-                <x-mary-select label="Salin pengaturan default dari" wire:model="template_id" :options="$templates" option-label="name" option-value="id" hint="Settings, pipeline, tipe alamat/kontak, industri, pajak" />
+                <x-mary-select label="Salin data default dari tenant" wire:model="template_id" :options="$templates" option-label="name" option-value="id" hint="Tenant yang datanya dijadikan contoh" />
+                <div>
+                    <div class="text-sm font-semibold mb-2">Data default (opsional, centang yang dibutuhkan)</div>
+                    <div class="grid gap-2">
+                        @foreach(\VentureDrake\LaravelCrm\Support\TenantProvisioner::GROUPS as $key => $g)
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input type="checkbox" class="checkbox checkbox-sm mt-0.5" value="{{ $key }}" wire:model="groups">
+                                <span>
+                                    <span class="text-sm font-medium">{{ $g['label'] }}</span>
+                                    @if($g['hint'])<span class="block text-xs opacity-60">{{ $g['hint'] }}</span>@endif
+                                </span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <div class="text-xs opacity-60 mt-2">Tanpa centang = tenant kosong. Bisa dibuat kapan saja lewat tombol "Generate data default".</div>
+                </div>
                 <x-mary-toggle label="Buat akun admin awal" wire:model.live="create_admin" />
                 @if($create_admin)
                     <x-mary-input label="Nama admin" wire:model="admin_name" />
@@ -82,5 +100,83 @@
                 <x-mary-button label="Simpan" class="btn-primary text-white" type="submit" spinner="save" />
             </x-slot:actions>
         </x-mary-form>
+    </x-mary-drawer>
+
+    {{-- DATA DEFAULT untuk tenant yang sudah ada --}}
+    <x-mary-drawer wire:model="showDefaults" title="Generate data default" subtitle="{{ $defaultsTenantName }}" right separator with-close-button class="w-11/12 lg:w-1/3">
+        <div class="grid gap-3">
+            <x-mary-select label="Salin dari tenant" wire:model="defaultsTemplateId" :options="$templates" option-label="name" option-value="id" />
+            <div class="grid gap-2">
+                @foreach(\VentureDrake\LaravelCrm\Support\TenantProvisioner::GROUPS as $key => $g)
+                    <label class="flex items-start gap-3 cursor-pointer">
+                        <input type="checkbox" class="checkbox checkbox-sm mt-0.5" value="{{ $key }}" wire:model="defaultsGroups">
+                        <span>
+                            <span class="text-sm font-medium">{{ $g['label'] }}</span>
+                            @if($g['hint'])<span class="block text-xs opacity-60">{{ $g['hint'] }}</span>@endif
+                        </span>
+                    </label>
+                @endforeach
+            </div>
+            <div class="text-xs opacity-60">Aman diulang: grup yang sudah berisi data di tenant ini dilewati, tidak digandakan.</div>
+
+            @if($defaultsReport)
+                <div class="rounded-box border border-base-300 p-3 text-sm grid gap-1">
+                    @foreach($defaultsReport as $key => $r)
+                        <div class="flex justify-between gap-3">
+                            <span>{{ \VentureDrake\LaravelCrm\Support\TenantProvisioner::GROUPS[$key]['label'] ?? $key }}</span>
+                            <span class="opacity-70">
+                                @switch($r['status'])
+                                    @case('created') dibuat ({{ $r['count'] }}) @break
+                                    @case('skipped') dilewati, sudah ada @break
+                                    @case('empty-template') template kosong @break
+                                    @default tidak ada template
+                                @endswitch
+                            </span>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+        <x-slot:actions>
+            <x-mary-button label="Tutup" @click="$wire.showDefaults = false" />
+            <x-mary-button label="Generate" icon="o-sparkles" class="btn-primary text-white" wire:click="generateDefaults" spinner="generateDefaults" />
+        </x-slot:actions>
+    </x-mary-drawer>
+
+    {{-- USER TENANT --}}
+    <x-mary-drawer wire:model="showUsers" title="User tenant" subtitle="{{ $usersTenantName }}" right separator with-close-button class="w-11/12 lg:w-1/2">
+        @if($resetInfo)
+            <x-mary-alert icon="o-key" class="alert-success mb-3" dismissible wire:click="$set('resetInfo', null)">
+                {{ $resetInfo }} <span class="font-semibold">(catat, tidak ditampilkan lagi)</span>
+            </x-mary-alert>
+        @endif
+
+        <div class="grid gap-3">
+            @forelse($tenantUsers as $u)
+                <div class="rounded-box border border-base-300 p-3">
+                    <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-semibold truncate">{{ $u->name }}</div>
+                            <div class="text-xs opacity-70 truncate">{{ $u->email }}</div>
+                            <div class="text-xs mt-1">
+                                @if($u->role_names) <span class="badge badge-ghost badge-sm">{{ $u->role_names }}</span> @endif
+                                @if(! $u->crm_access) <span class="badge badge-error badge-sm text-white">Tanpa akses CRM</span> @endif
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-1">
+                            <x-mary-button label="Login sebagai" icon="o-arrow-right-end-on-rectangle" class="btn-sm btn-primary text-white"
+                                           wire:click="impersonate({{ $u->id }})"
+                                           wire:confirm="Login sebagai {{ $u->name }}? Semua tindakan tercatat di audit log." spinner />
+                            <x-mary-button icon="o-key" class="btn-sm btn-ghost" tooltip="Reset password"
+                                           wire:click="resetPassword({{ $u->id }})" wire:confirm="Buat password baru untuk user ini?" />
+                            <x-mary-button :icon="$u->crm_access ? 'o-no-symbol' : 'o-check-circle'" class="btn-sm btn-ghost"
+                                           :tooltip="$u->crm_access ? 'Cabut akses CRM' : 'Beri akses CRM'" wire:click="toggleCrmAccess({{ $u->id }})" />
+                        </div>
+                    </div>
+                </div>
+            @empty
+                <div class="text-sm opacity-60">Belum ada user di tenant ini.</div>
+            @endforelse
+        </div>
     </x-mary-drawer>
 </div>

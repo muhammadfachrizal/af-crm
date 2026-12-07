@@ -198,6 +198,8 @@ class QuoteController extends ApiController
     {
         $this->authorize('update', $quote);
 
+        app(\VentureDrake\LaravelCrm\Services\ApprovalService::class)->gate($quote, 'accept', auth()->id());
+
         $quote->update([
             'accepted_at' => now(),
             'pipeline_stage_id' => $this->pipelineStageIdByName($quote, 'Accepted'),
@@ -252,6 +254,8 @@ class QuoteController extends ApiController
     public function send(Request $request, Quote $quote)
     {
         $this->authorize('update', $quote);
+
+        app(\VentureDrake\LaravelCrm\Services\ApprovalService::class)->gate($quote, 'send', auth()->id());
 
         $data = $request->validate([
             'to' => ['required', 'string'],

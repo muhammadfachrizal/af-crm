@@ -22,6 +22,8 @@ use Illuminate\Support\ServiceProvider;
 use Livewire\Livewire;
 use VentureDrake\LaravelCrm\Console\Commands\IssueApiToken;
 use VentureDrake\LaravelCrm\Console\Commands\MergeDuplicateCustomers;
+use VentureDrake\LaravelCrm\Console\Commands\WhatsAppSetup;
+use VentureDrake\LaravelCrm\Console\Commands\AutomationRun;
 use VentureDrake\LaravelCrm\Console\Commands\TenantAssign;
 use VentureDrake\LaravelCrm\Console\Commands\TenantCreate;
 use VentureDrake\LaravelCrm\Console\LaravelCrmAddressTypes;
@@ -604,6 +606,31 @@ class LaravelCrmServiceProvider extends ServiceProvider
         Attendance::observe(AttendanceObserver::class);
         Visit::observe(VisitObserver::class);
         Lead::observe(LeadObserver::class);
+
+        // Audit trail (siapa mengubah apa) + otomasi saat lead/deal dibuat
+        foreach ([
+            \VentureDrake\LaravelCrm\Models\Lead::class,
+            \VentureDrake\LaravelCrm\Models\Deal::class,
+            \VentureDrake\LaravelCrm\Models\Quote::class,
+            \VentureDrake\LaravelCrm\Models\Order::class,
+            \VentureDrake\LaravelCrm\Models\Invoice::class,
+            \VentureDrake\LaravelCrm\Models\InvoicePayment::class,
+            \VentureDrake\LaravelCrm\Models\Person::class,
+            \VentureDrake\LaravelCrm\Models\Organization::class,
+            \VentureDrake\LaravelCrm\Models\Product::class,
+            \VentureDrake\LaravelCrm\Models\Approval::class,
+            \VentureDrake\LaravelCrm\Models\ApprovalRule::class,
+            \VentureDrake\LaravelCrm\Models\AutomationRule::class,
+            \VentureDrake\LaravelCrm\Models\CommissionPlan::class,
+            \VentureDrake\LaravelCrm\Models\CommissionPayout::class,
+            \VentureDrake\LaravelCrm\Models\SalesTarget::class,
+        ] as $auditedModel) {
+            $auditedModel::observe(\VentureDrake\LaravelCrm\Observers\AuditObserver::class);
+        }
+
+        foreach ([\VentureDrake\LaravelCrm\Models\Lead::class, \VentureDrake\LaravelCrm\Models\Deal::class] as $automatedModel) {
+            $automatedModel::created(fn ($model) => app(\VentureDrake\LaravelCrm\Services\AutomationService::class)->onCreated($model));
+        }
         LeadSource::observe(LeadSourceObserver::class);
         Deal::observe(DealObserver::class);
         Quote::observe(QuoteObserver::class);
@@ -835,6 +862,9 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations/create_laravel_crm_email_templates_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_email_templates_table.php', 112),
                 __DIR__.'/../database/migrations/create_laravel_crm_email_campaigns_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_email_campaigns_table.php', 113),
                 __DIR__.'/../database/migrations/create_laravel_crm_email_campaign_recipients_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_email_campaign_recipients_table.php', 114),
+                __DIR__.'/../database/migrations/add_whatsapp_channel_to_laravel_crm_chat_tables.php.stub' => $this->getMigrationFileName($filesystem, 'add_whatsapp_channel_to_laravel_crm_chat_tables.php', 135),
+                __DIR__.'/../database/migrations/create_laravel_crm_finance_automation_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_finance_automation_tables.php', 136),
+                __DIR__.'/../database/migrations/create_laravel_crm_commissions_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_commissions_tables.php', 137),
                 __DIR__.'/../database/migrations/create_laravel_crm_email_campaign_clicks_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_email_campaign_clicks_table.php', 115),
                 __DIR__.'/../database/migrations/seed_laravel_crm_email_templates.php.stub' => $this->getMigrationFileName($filesystem, 'seed_laravel_crm_email_templates.php', 116),
                 __DIR__.'/../database/migrations/add_subscribed_to_laravel_crm_phones_table.php.stub' => $this->getMigrationFileName($filesystem, 'add_subscribed_to_laravel_crm_phones_table.php', 117),
@@ -901,6 +931,8 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 TenantCreate::class,
                 TenantAssign::class,
                 MergeDuplicateCustomers::class,
+                WhatsAppSetup::class,
+                AutomationRun::class,
             ]);
 
         }
@@ -920,6 +952,13 @@ class LaravelCrmServiceProvider extends ServiceProvider
         // Livewire components
         Livewire::component('crm-attendance-index', AttendanceIndex::class);
         Livewire::component('crm-visit-index', VisitIndex::class);
+        Livewire::component('crm-invoice-payments', \VentureDrake\LaravelCrm\Livewire\Invoices\InvoicePayments::class);
+        Livewire::component('crm-receivables', \VentureDrake\LaravelCrm\Livewire\Finance\Receivables::class);
+        Livewire::component('crm-audit-trail', \VentureDrake\LaravelCrm\Livewire\Audit\AuditTrail::class);
+        Livewire::component('crm-audit-log-index', \VentureDrake\LaravelCrm\Livewire\Audit\AuditLogIndex::class);
+        Livewire::component('crm-automation-index', \VentureDrake\LaravelCrm\Livewire\Automation\AutomationIndex::class);
+        Livewire::component('crm-commission-index', \VentureDrake\LaravelCrm\Livewire\Commissions\CommissionIndex::class);
+        Livewire::component('crm-approval-index', \VentureDrake\LaravelCrm\Livewire\Approvals\ApprovalIndex::class);
         Livewire::component('crm-tenant-index', \VentureDrake\LaravelCrm\Livewire\Tenants\TenantIndex::class);
         Livewire::component('crm-tenant-dashboard', \VentureDrake\LaravelCrm\Livewire\Tenants\TenantDashboard::class);
         Livewire::component('crm-work-location-index', \VentureDrake\LaravelCrm\Livewire\WorkLocations\WorkLocationIndex::class);
@@ -1179,6 +1218,11 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 $schedule->command('laravelcrm:push-reminders')
                     ->name('laravelCrmPushReminders')
                     ->everyMinute()
+                    ->withoutOverlapping();
+
+                $schedule->command('laravelcrm:automation-run')
+                    ->name('laravelCrmAutomationRun')
+                    ->dailyAt('08:00')
                     ->withoutOverlapping();
 
                 $schedule->command('laravelcrm:reminders')

@@ -21,6 +21,10 @@ class InvoicePay extends Component
 
     public $amount_due;
 
+    public $method = 'transfer';
+
+    public $reference;
+
     /**
      * Returns validation rules.
      *
@@ -29,7 +33,9 @@ class InvoicePay extends Component
     protected function rules()
     {
         return [
-            'amount' => 'required|numeric|size:'.($this->invoice->amount_due / 100),
+            'amount' => 'required|numeric|min:0.01|max:'.max(app(\VentureDrake\LaravelCrm\Services\PaymentService::class)->outstanding($this->invoice) / 100, 0.01),
+            'method' => 'required|in:cash,transfer,qris,card,other',
+            'reference' => 'nullable|string|max:120',
         ];
     }
 
@@ -60,13 +66,21 @@ class InvoicePay extends Component
 
         $this->validate();
 
-        $this->amount_due = ($this->invoice->amount_due / 100) - ($this->amount + ($this->invoice->amount_paid / 100));
+        try {
+            app(\VentureDrake\LaravelCrm\Services\PaymentService::class)->record(
+                $this->invoice,
+                (float) $this->amount,
+                $this->method,
+                null,
+                $this->reference,
+                null,
+                auth()->id()
+            );
+        } catch (\DomainException $e) {
+            $this->addError('amount', $e->getMessage());
 
-        $this->invoice->update([
-            'amount_paid' => $this->amount + ($this->invoice->amount_paid / 100),
-            'amount_due' => $this->amount_due,
-            'fully_paid_at' => (($this->amount_due == 0) ? Carbon::now() : null),
-        ]);
+            return;
+        }
 
         $this->success(
             ucfirst(trans('laravel-crm::lang.invoice_paid'))
@@ -102,7 +116,8 @@ class InvoicePay extends Component
 
     private function resetFields()
     {
-        $this->reset('amount');
+        $this->reset(['amount', 'reference']);
+        $this->method = 'transfer';
     }
 
     public function render()

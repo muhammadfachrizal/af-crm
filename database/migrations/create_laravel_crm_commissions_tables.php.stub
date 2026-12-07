@@ -1,0 +1,99 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+class CreateLaravelCrmCommissionsTables extends Migration
+{
+    public function up()
+    {
+        $p = config('laravel-crm.db_table_prefix');
+
+        // Skema komisi
+        Schema::create($p.'commission_plans', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->string('external_id')->index();
+            $table->unsignedBigInteger('tenant_id')->nullable()->index();
+            $table->string('name');
+            $table->string('basis', 20)->default('invoice_paid'); // invoice_paid | payment
+            $table->string('calc', 12)->default('percent');       // percent | tiered
+            $table->decimal('rate', 6, 3)->default(0);            // untuk percent
+            $table->text('tiers')->nullable();                    // untuk tiered: [{from, rate}] per bulan, marginal
+            $table->boolean('excl_tax')->default(true);           // dasar komisi tanpa pajak
+            $table->date('starts_at')->nullable();                // pembayaran sebelum tanggal ini tidak berkomisi
+            $table->boolean('is_active')->default(true);
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        // Agen -> skema (satu skema per agen)
+        Schema::create($p.'commission_assignments', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->unsignedBigInteger('tenant_id')->nullable()->index();
+            $table->unsignedBigInteger('commission_plan_id')->index();
+            $table->unsignedBigInteger('user_id')->index();
+            $table->timestamps();
+            $table->unique(['tenant_id', 'user_id'], 'crm_comm_assign_user');
+        });
+
+        // Target penjualan per agen per bulan
+        Schema::create($p.'sales_targets', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->unsignedBigInteger('tenant_id')->nullable()->index();
+            $table->unsignedBigInteger('user_id')->index();
+            $table->string('period', 7); // YYYY-MM
+            $table->bigInteger('amount')->default(0); // sen
+            $table->timestamps();
+            $table->unique(['tenant_id', 'user_id', 'period'], 'crm_target_user_period');
+        });
+
+        // Slip pembayaran komisi (payout)
+        Schema::create($p.'commission_payouts', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->string('external_id')->index();
+            $table->unsignedBigInteger('tenant_id')->nullable()->index();
+            $table->unsignedBigInteger('user_id')->index();
+            $table->date('period_from');
+            $table->date('period_to');
+            $table->bigInteger('total')->default(0);
+            $table->string('status', 12)->default('draft'); // draft | approved | paid
+            $table->unsignedBigInteger('approved_by')->nullable();
+            $table->dateTime('approved_at')->nullable();
+            $table->dateTime('paid_at')->nullable();
+            $table->string('paid_reference', 120)->nullable();
+            $table->text('notes')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
+            $table->timestamps();
+        });
+
+        // Buku komisi: tiap baris = satu pengakuan (accrual) atau pembalikan (reversal)
+        Schema::create($p.'commission_entries', function (Blueprint $table) {
+            $table->bigIncrements('id');
+            $table->string('external_id')->index();
+            $table->unsignedBigInteger('tenant_id')->nullable()->index();
+            $table->unsignedBigInteger('user_id')->index();
+            $table->unsignedBigInteger('commission_plan_id')->nullable();
+            $table->unsignedBigInteger('invoice_id')->index();
+            $table->unsignedBigInteger('invoice_payment_id')->nullable()->index();
+            $table->unsignedBigInteger('reverses_entry_id')->nullable()->index();
+            $table->string('type', 12)->default('accrual'); // accrual | reversal | adjustment
+            $table->bigInteger('base_amount')->default(0);  // sen (negatif untuk reversal)
+            $table->decimal('rate', 7, 3)->default(0);      // persen efektif
+            $table->bigInteger('amount')->default(0);       // sen (negatif untuk reversal)
+            $table->string('period', 7)->index();           // YYYY-MM
+            $table->unsignedBigInteger('commission_payout_id')->nullable()->index();
+            $table->string('note')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down()
+    {
+        $p = config('laravel-crm.db_table_prefix');
+
+        foreach (['commission_entries', 'commission_payouts', 'sales_targets', 'commission_assignments', 'commission_plans'] as $t) {
+            Schema::dropIfExists($p.$t);
+        }
+    }
+}

@@ -67,6 +67,14 @@ class QuoteSend extends Component
     {
         $this->validate();
 
+        try {
+            app(\VentureDrake\LaravelCrm\Services\ApprovalService::class)->gate($this->quote, 'send', auth()->id());
+        } catch (\VentureDrake\LaravelCrm\Exceptions\ApprovalRequired $e) {
+            $this->warning($e->getMessage());
+
+            return;
+        }
+
         $this->generateUrl();
 
         if ($this->quote->person) {

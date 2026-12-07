@@ -3,6 +3,7 @@
 namespace VentureDrake\LaravelCrm\Support;
 
 use Ramsey\Uuid\Uuid;
+use VentureDrake\LaravelCrm\Models\Email;
 use VentureDrake\LaravelCrm\Models\Organization;
 use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Models\Phone;
@@ -77,6 +78,37 @@ class CustomerMatcher
             }
 
             if ($person = Person::find($row->phoneable_id)) {
+                return $person;
+            }
+        }
+
+        return null;
+    }
+
+    public static function findPersonByEmail(?string $email, ?int $exceptId = null): ?Person
+    {
+        $needle = mb_strtolower(trim((string) $email));
+
+        if ($needle === '' || ! str_contains($needle, '@')) {
+            return null;
+        }
+
+        $query = Email::query()->where('emailable_type', (new Person)->getMorphClass());
+
+        if (! static::encrypted()) {
+            $query->where('address', $needle); // kolom MySQL umumnya tidak peka huruf besar/kecil
+        }
+
+        foreach ($query->get() as $row) {
+            if (mb_strtolower(trim((string) $row->address)) !== $needle) {
+                continue;
+            }
+
+            if ($exceptId && (int) $row->emailable_id === $exceptId) {
+                continue;
+            }
+
+            if ($person = Person::find($row->emailable_id)) {
                 return $person;
             }
         }

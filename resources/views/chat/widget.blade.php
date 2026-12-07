@@ -57,6 +57,7 @@
     <form id="lcrm-id-form" class="lcrm-id">
         <input type="text"  name="name"  placeholder="Your name"  autocomplete="name">
         <input type="email" name="email" placeholder="Your email" autocomplete="email">
+        <input type="tel"   name="phone" placeholder="Phone / WhatsApp (optional)" autocomplete="tel">
         <button type="submit">Start chat</button>
     </form>
 
@@ -283,7 +284,8 @@
         postJSON(API + '/identify', {
             token: token,
             name: name,
-            email: email
+            email: email,
+            phone: (fd.get('phone') || '').trim()
         }).then(function(data){
             idForm.classList.remove('show');
             // Conversation is now open server-side — reveal the message composer

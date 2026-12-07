@@ -22,6 +22,7 @@
         
         <!-- Styles -->
         @livewireStyles
+        @include('laravel-crm::layouts.partials.crm-theme')
 
         @include('laravel-crm::layouts.partials.favicon')
         <link
@@ -147,7 +148,7 @@
     
     <x-mary-main with-nav full-width>
         
-       <x-slot:sidebar drawer="main-drawer" collapsible class="bg-base-200">
+       <x-slot:sidebar drawer="main-drawer" collapsible class="crm-sidebar bg-base-200">
 
         <div
             x-data="{
@@ -802,6 +803,28 @@
                             @endcan
                         @endhasinvoicesenabled
 
+                        @hasinvoicesenabled
+                            @can('view crm invoices')
+                                <x-mary-menu-item
+                                    title="Piutang"
+                                    icon="fas.hand-holding-usd"
+                                    link="{{ url(route('laravel-crm.receivables.index')) }}"
+                                />
+                            @endcan
+                        @endhasinvoicesenabled
+
+                        <x-mary-menu-item
+                            title="Komisi & Performa"
+                            icon="fas.trophy"
+                            link="{{ url(route('laravel-crm.commissions.index')) }}"
+                        />
+
+                        <x-mary-menu-item
+                            title="Persetujuan"
+                            icon="fas.check-double"
+                            link="{{ url(route('laravel-crm.approvals.index')) }}"
+                        />
+
                         @hasdeliveriesenabled
                             @can('view crm deliveries')
                                 <x-mary-menu-item
@@ -958,6 +981,17 @@
                             />
                         @endcan
 
+                        @can('view crm settings')
+                            <x-mary-menu-item
+                                link="{{ url(route('laravel-crm.automation.index')) }}"
+                                title="Otomasi"
+                            />
+                            <x-mary-menu-item
+                                link="{{ url(route('laravel-crm.audit-log.index')) }}"
+                                title="Audit Log"
+                            />
+                        @endcan
+
                         @can('view crm roles')
                             <x-mary-menu-item
                                 link="{{ url(route('laravel-crm.roles.index')) }}"
@@ -1030,6 +1064,15 @@
             <!-- Page Heading -->
             @if (isset($header))
                 {{ $header }}
+            @endif
+            @if(session('impersonator_id'))
+                <div class="alert alert-info mb-4 flex flex-wrap justify-between items-center gap-2">
+                    <span>Anda login sebagai <strong>{{ auth()->user()->name }}</strong> ({{ auth()->user()->email }}). Semua tindakan tercatat di audit log.</span>
+                    <form method="POST" action="{{ url(route('laravel-crm.tenants.impersonate.stop')) }}">
+                        @csrf
+                        <button class="btn btn-sm">Kembali ke Super Admin</button>
+                    </form>
+                </div>
             @endif
             @if(\VentureDrake\LaravelCrm\Support\CurrentTenant::isActingAsOther())
                 <div class="alert alert-warning mb-4 flex justify-between items-center">

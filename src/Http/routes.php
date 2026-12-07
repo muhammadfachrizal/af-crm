@@ -34,6 +34,20 @@ Route::group(['prefix' => 'attendances', 'middleware' => 'auth.laravel-crm'], fu
         ->middleware(['can:viewAny,VentureDrake\LaravelCrm\Models\Attendance']);
 });
 
+/* Piutang, otomasi, audit log, persetujuan */
+Route::group(['middleware' => 'auth.laravel-crm'], function () {
+    Route::get('receivables', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@receivables')->name('laravel-crm.receivables.index');
+    Route::get('automation', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@automation')->name('laravel-crm.automation.index');
+    Route::get('audit-log', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@auditLog')->name('laravel-crm.audit-log.index');
+    Route::get('commissions', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@commissions')->name('laravel-crm.commissions.index');
+    Route::get('approvals', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@approvals')->name('laravel-crm.approvals.index');
+});
+
+/* Berhenti "login sebagai" user tenant: dipanggil saat sudah login sebagai user itu, jadi TIDAK memakai middleware super admin */
+Route::post('tenants/impersonate/stop', 'VentureDrake\LaravelCrm\Http\Controllers\TenantController@stopImpersonating')
+    ->middleware('auth.laravel-crm')
+    ->name('laravel-crm.tenants.impersonate.stop');
+
 /* Tenants (khusus Super Admin) */
 
 Route::group(['prefix' => 'tenants', 'middleware' => ['auth.laravel-crm', 'laravel-crm.superadmin']], function () {

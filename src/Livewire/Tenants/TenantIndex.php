@@ -3,6 +3,7 @@
 namespace VentureDrake\LaravelCrm\Livewire\Tenants;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -65,6 +66,31 @@ class TenantIndex extends Component
 
     public ?string $createdInfo = null;
 
+    /** Grup data default yang dicentang saat membuat tenant (opsional). */
+    public array $groups = [];
+
+    // --- Generate data default untuk tenant yang sudah ada ---
+    public bool $showDefaults = false;
+
+    public ?int $defaultsTenantId = null;
+
+    public ?string $defaultsTenantName = null;
+
+    public array $defaultsGroups = [];
+
+    public $defaultsTemplateId = null;
+
+    public array $defaultsReport = [];
+
+    // --- Daftar user tenant (login sebagai, reset password, akses CRM) ---
+    public bool $showUsers = false;
+
+    public ?int $usersTenantId = null;
+
+    public ?string $usersTenantName = null;
+
+    public ?string $resetInfo = null;
+
     public function mount(): void
     {
         abort_unless(CurrentTenant::isSuperAdmin(), 403);
@@ -101,6 +127,7 @@ class TenantIndex extends Component
         $this->attendance_reminder_minutes = 15;
         $this->create_admin = true;
         $this->template_id = (int) (Tenant::orderBy('id')->value('id') ?? 1);
+        $this->groups = array_keys(TenantProvisioner::GROUPS);
         $this->resetValidation();
     }
 
@@ -193,7 +220,8 @@ class TenantIndex extends Component
                 'email' => $this->admin_email,
                 'password' => $this->admin_password,
             ] : null,
-            $this->template_id
+            $this->template_id,
+            array_values(array_intersect($this->groups, array_keys(TenantProvisioner::GROUPS)))
         );
 
         TenantAuditLog::record('tenant.created', $tenant->id, ['name' => $tenant->name]);
@@ -214,6 +242,158 @@ class TenantIndex extends Component
         TenantAuditLog::record('tenant.enter', $t->id);
 
         return redirect()->route('laravel-crm.dashboard');
+    }
+
+    // ------------------------------------------------------------------ data default
+
+    public function openDefaults(int $id): void
+    {
+        $t = Tenant::findOrFail($id);
+
+        $this->defaultsTenantId = $t->id;
+        $this->defaultsTenantName = $t->name;
+        $this->defaultsGroups = [];
+        $this->defaultsReport = [];
+        $this->defaultsTemplateId = app(TenantProvisioner::class)->defaultTemplateId($t->id);
+        $this->showDefaults = true;
+    }
+
+    public function generateDefaults(TenantProvisioner $provisioner): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $groups = array_values(array_intersect($this->defaultsGroups, array_keys(TenantProvisioner::GROUPS)));
+
+        if (! $this->defaultsTenantId || empty($groups)) {
+            $this->warning('Pilih minimal satu grup data.');
+
+            return;
+        }
+
+        $this->defaultsReport = $provisioner->generate($this->defaultsTenantId, $groups, $this->defaultsTemplateId ? (int) $this->defaultsTemplateId : null);
+
+        TenantAuditLog::record('tenant.defaults', $this->defaultsTenantId, ['groups' => $groups, 'result' => $this->defaultsReport]);
+        $this->success('Selesai. Lihat ringkasan di bawah.');
+    }
+
+    public function syncRoles(int $id, TenantProvisioner $provisioner): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $from = $provisioner->defaultTemplateId($id);
+
+        if (! $from) {
+            $this->warning('Tidak ada tenant template.');
+
+            return;
+        }
+
+        $r = CurrentTenant::withoutTenancy(fn () => $provisioner->syncRoles($from, $id));
+        TenantAuditLog::record('tenant.roles.sync', $id, $r);
+        $this->success("Role disinkronkan: {$r['created']} role baru, {$r['permissions_added']} permission ditambahkan.");
+    }
+
+    // ------------------------------------------------------------------ user tenant
+
+    protected function userModel(): string
+    {
+        return config('auth.providers.users.model');
+    }
+
+    protected function tenantUser(int $userId)
+    {
+        $user = CurrentTenant::withoutTenancy(fn () => $this->userModel()::withoutGlobalScopes()->find($userId));
+
+        abort_unless($user && (int) $user->tenant_id === (int) $this->usersTenantId && empty($user->is_super_admin), 404);
+
+        return $user;
+    }
+
+    public function openUsers(int $id): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $t = Tenant::findOrFail($id);
+        $this->usersTenantId = $t->id;
+        $this->usersTenantName = $t->name;
+        $this->resetInfo = null;
+        $this->showUsers = true;
+    }
+
+    public function tenantUsers()
+    {
+        if (! $this->usersTenantId) {
+            return collect();
+        }
+
+        return CurrentTenant::runAs($this->usersTenantId, function () {
+            return $this->userModel()::withoutGlobalScopes()
+                ->where('tenant_id', $this->usersTenantId)
+                ->orderBy('name')
+                ->get()
+                ->map(function ($u) {
+                    try {
+                        $u->role_names = $u->roles->pluck('name')->implode(', ');
+                    } catch (\Throwable $e) {
+                        $u->role_names = '';
+                    }
+
+                    return $u;
+                });
+        });
+    }
+
+    /** Login sebagai user tenant (impersonate). Kembali lewat tombol di banner. */
+    public function impersonate(int $userId)
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $target = $this->tenantUser($userId);
+
+        if ((int) $target->crm_access !== 1) {
+            $this->error('User ini tidak punya akses CRM.');
+
+            return;
+        }
+
+        if (! Tenant::find($target->tenant_id)?->isUsable()) {
+            $this->error('Tenant sedang nonaktif atau sudah kedaluwarsa.');
+
+            return;
+        }
+
+        TenantAuditLog::record('tenant.impersonate.start', $target->tenant_id, ['user_id' => $target->id, 'email' => $target->email]);
+
+        $adminId = auth()->id();
+        session()->forget('acting_tenant_id');
+        session(['impersonator_id' => $adminId]);
+        auth()->login($target);
+        session()->regenerate();
+
+        return redirect()->route('laravel-crm.dashboard');
+    }
+
+    public function resetPassword(int $userId): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $user = $this->tenantUser($userId);
+        $plain = Str::random(10);
+        $user->forceFill(['password' => Hash::make($plain)])->save();
+
+        TenantAuditLog::record('tenant.user.password_reset', $user->tenant_id, ['user_id' => $user->id, 'email' => $user->email]);
+        $this->resetInfo = "Password baru untuk {$user->email}: {$plain}";
+    }
+
+    public function toggleCrmAccess(int $userId): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $user = $this->tenantUser($userId);
+        $user->forceFill(['crm_access' => $user->crm_access ? 0 : 1])->save();
+
+        TenantAuditLog::record('tenant.user.access_'.($user->crm_access ? 'on' : 'off'), $user->tenant_id, ['user_id' => $user->id]);
+        $this->success($user->crm_access ? 'Akses CRM diaktifkan.' : 'Akses CRM dicabut.');
     }
 
     public function toggleStatus(int $id): void
@@ -250,6 +430,7 @@ class TenantIndex extends Component
             'tenants' => $tenants,
             'headers' => $this->headers(),
             'templates' => Tenant::orderBy('name')->get(['id', 'name']),
+            'tenantUsers' => $this->showUsers ? $this->tenantUsers() : collect(),
         ]);
     }
 }

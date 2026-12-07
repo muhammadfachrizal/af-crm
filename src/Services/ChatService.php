@@ -3,6 +3,7 @@
 namespace VentureDrake\LaravelCrm\Services;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -14,7 +15,11 @@ use VentureDrake\LaravelCrm\Models\ChatMessage;
 use VentureDrake\LaravelCrm\Models\ChatVisitor;
 use VentureDrake\LaravelCrm\Models\ChatVisitorPageView;
 use VentureDrake\LaravelCrm\Models\ChatWidget;
+use VentureDrake\LaravelCrm\Models\Lead;
+use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Repositories\ChatRepository;
+use VentureDrake\LaravelCrm\Support\CustomerMatcher;
+use VentureDrake\LaravelCrm\Support\Notifier;
 
 class ChatService
 {
@@ -80,6 +85,7 @@ class ChatService
             $conversation = ChatConversation::create([
                 'chat_widget_id' => $visitor->chat_widget_id,
                 'chat_visitor_id' => $visitor->id,
+                'channel' => $visitor->channel ?: 'web',
                 'team_id' => $visitor->team_id,
                 'status' => 'open',
             ]);
@@ -99,8 +105,15 @@ class ChatService
         ]);
     }
 
+    /**
+     * @throws \DomainException kalau percakapan WhatsApp sudah lewat jendela 24 jam (butuh template Meta).
+     */
     public function sendAgentMessage(ChatConversation $conversation, int $userId, string $body): ChatMessage
     {
+        if (! $conversation->canReply()) {
+            throw new \DomainException('Sudah lewat 24 jam sejak pesan terakhir pelanggan. WhatsApp hanya mengizinkan balasan lewat template yang disetujui Meta. Tunggu pelanggan chat lagi.');
+        }
+
         $message = ChatMessage::create([
             'chat_conversation_id' => $conversation->id,
             'team_id' => $conversation->team_id,
@@ -113,7 +126,153 @@ class ChatService
             $conversation->update(['user_assigned_id' => $userId]);
         }
 
+        if ($conversation->isWhatsApp()) {
+            $this->deliverWhatsApp($conversation, $message);
+        }
+
         return $message;
+    }
+
+    protected function deliverWhatsApp(ChatConversation $conversation, ChatMessage $message): void
+    {
+        $widget = $conversation->widget;
+        $to = $conversation->visitor?->phone;
+
+        if (! $widget || ! $to) {
+            $message->forceFill(['delivery_status' => 'failed', 'delivery_error' => 'Nomor tujuan tidak ada.'])->saveQuietly();
+
+            return;
+        }
+
+        $result = app(WhatsAppService::class)->sendText($widget, $to, $message->body);
+
+        $message->forceFill([
+            'wa_message_id' => $result['id'],
+            'delivery_status' => $result['ok'] ? 'sent' : 'failed',
+            'delivery_error' => $result['error'],
+        ])->saveQuietly();
+    }
+
+    /**
+     * Push + kotak notifikasi ke agen saat pesan pelanggan masuk: ke agen yang menangani percakapan,
+     * atau ke semua user ber-izin "view crm chat" kalau belum ada. Dibatasi 1x per 20 detik per percakapan.
+     * Panggil di dalam konteks tenant (CurrentTenant::runAs).
+     */
+    public function notifyAgentsNewMessage(ChatConversation $conversation, ChatMessage $message): void
+    {
+        if (! Cache::add('crm-chat-push:'.$conversation->id, 1, now()->addSeconds(20))) {
+            return;
+        }
+
+        $ids = $conversation->user_assigned_id ? [$conversation->user_assigned_id] : $this->agentUserIds();
+
+        if (empty($ids)) {
+            return;
+        }
+
+        $visitor = $conversation->visitor;
+        $who = $visitor?->name ?: ($visitor?->phone ? '+'.$visitor->phone : $visitor?->displayName());
+        $title = ($conversation->isWhatsApp() ? 'WhatsApp · ' : 'Chat · ').$who;
+
+        Notifier::send($ids, $title, mb_strimwidth((string) $message->body, 0, 120, '…'), 'chat', ['id' => (string) $conversation->external_id]);
+    }
+
+    /** @return int[] */
+    public function agentUserIds(): array
+    {
+        $userModel = config('auth.providers.users.model', User::class);
+        $ids = [];
+
+        foreach ($userModel::where('crm_access', 1)->get() as $user) {
+            try {
+                if ($user->hasPermissionTo('view crm chat')) {
+                    $ids[] = $user->id;
+                }
+            } catch (\Throwable $e) {
+                // izin belum ada / user tanpa role: lewati
+            }
+        }
+
+        return $ids;
+    }
+
+    /** Beri tahu WhatsApp bahwa pesan terakhir pelanggan sudah dibaca agen (centang biru). */
+    public function sendReadReceipt(ChatConversation $conversation): void
+    {
+        if (! $conversation->isWhatsApp() || ! $conversation->widget) {
+            return;
+        }
+
+        $last = $conversation->messages()->where('sender_type', 'visitor')->whereNotNull('wa_message_id')->latest('id')->first();
+
+        if ($last) {
+            app(WhatsAppService::class)->markRead($conversation->widget, $last->wa_message_id);
+        }
+    }
+
+    /**
+     * Ubah percakapan jadi Lead. Pelanggan dicocokkan dulu (HP -> email -> nama) supaya tidak membuat Person ganda;
+     * kalau tidak ada yang cocok baru dibuat.
+     *
+     * @return array{lead: Lead, already: bool}
+     */
+    public function convertToLead(ChatConversation $conversation, int $userId): array
+    {
+        if ($conversation->lead_id && $conversation->lead) {
+            return ['lead' => $conversation->lead, 'already' => true];
+        }
+
+        $visitor = $conversation->visitor;
+        $person = $visitor?->person;
+
+        if (! $person && $visitor) {
+            $phone = $visitor->phone ? '+'.ltrim($visitor->phone, '+') : null;
+
+            $person = CustomerMatcher::findPersonByPhone($phone)
+                ?? CustomerMatcher::findPersonByEmail($visitor->email)
+                ?? ($visitor->name ? CustomerMatcher::matchPerson($visitor->name, $phone) : null);
+
+            if (! $person && ($visitor->name || $visitor->email || $phone)) {
+                $parts = $visitor->name ? explode(' ', trim($visitor->name), 2) : [];
+
+                $person = Person::create([
+                    'external_id' => \Ramsey\Uuid\Uuid::uuid4()->toString(),
+                    'first_name' => $parts[0] ?? ($phone ?: 'Pelanggan'),
+                    'last_name' => $parts[1] ?? null,
+                    'user_owner_id' => $userId,
+                    'user_created_id' => $userId,
+                    'user_updated_id' => $userId,
+                ]);
+            }
+
+            if ($person) {
+                CustomerMatcher::attachPhone($person, $phone);
+
+                if ($visitor->email && ! $person->emails()->exists()) {
+                    CustomerMatcher::setPrimaryEmail($person, $visitor->email);
+                }
+
+                $visitor->update(['person_id' => $person->id]);
+            }
+        }
+
+        $title = $visitor?->name
+            ? ucfirst(trans('laravel-crm::lang.chat_lead_title', ['name' => $visitor->name]))
+            : ucfirst(trans('laravel-crm::lang.chat_lead_title_unknown'));
+
+        $lead = Lead::create([
+            'external_id' => \Ramsey\Uuid\Uuid::uuid4()->toString(),
+            'title' => $title,
+            'person_id' => $person?->id,
+            'lead_status_id' => 1,
+            'user_owner_id' => $userId,
+            'user_created_id' => $userId,
+            'user_updated_id' => $userId,
+        ]);
+
+        $conversation->update(['lead_id' => $lead->id]);
+
+        return ['lead' => $lead, 'already' => false];
     }
 
     public function markRead(ChatConversation $conversation, string $forSender = 'visitor'): void

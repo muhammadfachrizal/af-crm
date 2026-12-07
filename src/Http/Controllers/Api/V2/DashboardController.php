@@ -65,6 +65,42 @@ class DashboardController extends ApiController
             ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])
             ->sum('total');
 
+        // --- Chat belum dibaca (badge menu Chat). Hanya untuk user yang boleh melihat chat. ---
+        $chatUnread = 0;
+        try {
+            if ($user->can('viewAny', \VentureDrake\LaravelCrm\Models\ChatConversation::class)) {
+                $chatUnread = \VentureDrake\LaravelCrm\Models\ChatMessage::where('sender_type', 'visitor')
+                    ->whereNull('read_at')
+                    ->whereHas('conversation', fn ($q) => $q->where('status', '!=', 'closed'))
+                    ->count();
+            }
+        } catch (\Throwable $e) {
+            // tabel chat belum dimigrasi: abaikan
+        }
+
+        // --- Persetujuan menunggu keputusan saya & piutang jatuh tempo (badge/ringkasan dashboard) ---
+        $approvalsPending = 0;
+        $receivables = ['outstanding' => 0, 'overdue' => 0];
+        try {
+            $approvals = app(\VentureDrake\LaravelCrm\Services\ApprovalService::class);
+            $approvalsPending = \VentureDrake\LaravelCrm\Models\Approval::where('status', 'pending')->with('rule')->get()
+                ->filter(fn ($a) => $approvals->canDecide($a, $user))->count();
+
+            $r = app(\VentureDrake\LaravelCrm\Services\PaymentService::class)->receivables($user->id, 1)['summary'];
+            $receivables = ['outstanding' => $r['total_outstanding'], 'overdue' => $r['total_overdue']];
+        } catch (\Throwable $e) {
+            // tabel belum dimigrasi: abaikan
+        }
+
+        // --- Performa bulan ini (target, pencapaian, komisi belum dibayar) ---
+        $performance = null;
+        try {
+            $s = app(\VentureDrake\LaravelCrm\Services\CommissionService::class)->summary($user->id, now()->format('Y-m'));
+            $performance = ['achieved' => $s['achieved'], 'target' => $s['target'], 'percent' => $s['percent'], 'commission_open' => $s['commission_open']];
+        } catch (\Throwable $e) {
+            // tabel komisi belum dimigrasi: abaikan
+        }
+
         $nextVisit = Visit::where('user_id', $user->id)->whereNull('checked_in_at')
             ->where('scheduled_at', '>=', now()->startOfDay())->orderBy('scheduled_at')->first();
 
@@ -90,6 +126,10 @@ class DashboardController extends ApiController
                 'total' => $visitsToday->count(),
                 'completed' => $visitsToday->whereNotNull('checked_in_at')->count(),
             ],
+            'chat' => ['unread' => $chatUnread],
+            'approvals' => ['pending' => $approvalsPending],
+            'performance' => $performance,
+            'receivables' => $receivables,
             'sales' => [
                 'today_count' => $salesToday->count(),
                 'today_total' => round($salesToday->sum('total') / 100, 2),

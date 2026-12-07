@@ -2,6 +2,12 @@
 
 use Illuminate\Support\Facades\Route;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\AuthController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\ApprovalController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\AuditLogController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\ChatConversationController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\CommissionController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\InvoicePaymentController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\ReceivableController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\DealController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\IndustryController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\InvoiceController;
@@ -175,6 +181,34 @@ Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team', 'laravel-c
         ->name('laravel-crm.api.v2.invoices.pay');
     Route::post('invoices/{invoice:external_id}/send', [InvoiceController::class, 'send'])
         ->name('laravel-crm.api.v2.invoices.send');
+
+    // --- Pembayaran & piutang ---
+    Route::get('invoices/{invoice:external_id}/payments', [InvoicePaymentController::class, 'index'])->name('laravel-crm.api.v2.invoices.payments.index');
+    Route::post('invoices/{invoice:external_id}/payments', [InvoicePaymentController::class, 'store'])->name('laravel-crm.api.v2.invoices.payments.store');
+    Route::delete('invoices/{invoice:external_id}/payments/{payment:external_id}', [InvoicePaymentController::class, 'destroy'])->name('laravel-crm.api.v2.invoices.payments.destroy');
+    Route::get('receivables', [ReceivableController::class, 'index'])->name('laravel-crm.api.v2.receivables.index');
+
+    // --- Komisi & performa ---
+    Route::get('commissions/me', [CommissionController::class, 'me'])->name('laravel-crm.api.v2.commissions.me');
+    Route::get('commissions/leaderboard', [CommissionController::class, 'leaderboard'])->name('laravel-crm.api.v2.commissions.leaderboard');
+
+    // --- Audit trail & persetujuan ---
+    Route::get('audit-logs', [AuditLogController::class, 'index'])->name('laravel-crm.api.v2.audit-logs.index');
+    Route::get('approvals', [ApprovalController::class, 'index'])->name('laravel-crm.api.v2.approvals.index');
+    Route::get('approvals/count', [ApprovalController::class, 'count'])->name('laravel-crm.api.v2.approvals.count');
+    Route::post('approvals/{approval:external_id}/approve', [ApprovalController::class, 'approve'])->name('laravel-crm.api.v2.approvals.approve');
+    Route::post('approvals/{approval:external_id}/reject', [ApprovalController::class, 'reject'])->name('laravel-crm.api.v2.approvals.reject');
+
+    // --- Chat (website + WhatsApp) untuk inbox mobile ---
+    Route::get('chats', [ChatConversationController::class, 'index'])->name('laravel-crm.api.v2.chats.index');
+    Route::get('chats/unread-count', [ChatConversationController::class, 'unreadCount'])->name('laravel-crm.api.v2.chats.unread-count');
+    Route::get('chats/{chat:external_id}', [ChatConversationController::class, 'show'])->name('laravel-crm.api.v2.chats.show');
+    Route::post('chats/{chat:external_id}/messages', [ChatConversationController::class, 'reply'])->name('laravel-crm.api.v2.chats.reply');
+    Route::post('chats/{chat:external_id}/read', [ChatConversationController::class, 'read'])->name('laravel-crm.api.v2.chats.read');
+    Route::post('chats/{chat:external_id}/close', [ChatConversationController::class, 'close'])->name('laravel-crm.api.v2.chats.close');
+    Route::post('chats/{chat:external_id}/reopen', [ChatConversationController::class, 'reopen'])->name('laravel-crm.api.v2.chats.reopen');
+    Route::post('chats/{chat:external_id}/assign', [ChatConversationController::class, 'assign'])->name('laravel-crm.api.v2.chats.assign');
+    Route::post('chats/{chat:external_id}/convert-to-lead', [ChatConversationController::class, 'convertToLead'])->name('laravel-crm.api.v2.chats.convert-to-lead');
 
     // --- Read-only lookup lists, dipakai buat isi dropdown/picker di client
     // (mobile app, dsb) yang sebelumnya cuma bisa diisi lewat Livewire web UI. ---

@@ -263,7 +263,7 @@ JS;
      */
     public function send(Request $request, string $publicKey): JsonResponse
     {
-        [, , $conversation] = $this->resolveContext($request, $publicKey);
+        [$widget, , $conversation] = $this->resolveContext($request, $publicKey);
 
         if (! $conversation) {
             return $this->cors(response()->json([
@@ -279,6 +279,16 @@ JS;
 
         $service = app(ChatService::class);
         $message = $service->sendVisitorMessage($conversation, $body);
+
+        // Push ke agen (konteks tenant mengikuti widget, karena request ini publik / tanpa login).
+        try {
+            \VentureDrake\LaravelCrm\Support\CurrentTenant::runAs(
+                $widget->tenant_id,
+                fn () => $service->notifyAgentsNewMessage($conversation, $message)
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('[laravel-crm] Chat push failed: '.$e->getMessage());
+        }
 
         $agentsOnline = $service->agentsOnlineCount();
         $autoReply = null;
@@ -322,9 +332,12 @@ JS;
         $name = trim((string) $request->input('name'));
         $email = trim((string) $request->input('email'));
 
+        $phone = preg_replace('/[^\d+]/', '', (string) $request->input('phone'));
+
         $visitor->update([
             'name' => $name ?: $visitor->name,
             'email' => $email ?: $visitor->email,
+            'phone' => $phone !== '' ? mb_substr($phone, 0, 32) : $visitor->phone,
         ]);
 
         $service = app(ChatService::class);

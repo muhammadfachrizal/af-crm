@@ -12,7 +12,9 @@
     >
         <x-mary-form wire:submit="pay">
             <div class="space-y-3"> 
-                <x-mary-input wire:model="amount" label="{{ ucfirst(__('laravel-crm::lang.amount')) }}" prefix="$" x-mask:dynamic="$money($input)" x-on:keyup="$el.dispatchEvent(new Event('input'))" />
+                <x-mary-input wire:model="amount" label="{{ ucfirst(__('laravel-crm::lang.amount')) }}" prefix="$" x-mask:dynamic="$money($input)" x-on:keyup="$el.dispatchEvent(new Event('input'))" hint="Boleh sebagian (dicicil). Maksimal sebesar sisa tagihan." />
+                <x-mary-select label="Metode" wire:model="method" :options="[['id' => 'transfer', 'name' => 'Transfer'], ['id' => 'cash', 'name' => 'Tunai'], ['id' => 'qris', 'name' => 'QRIS'], ['id' => 'card', 'name' => 'Kartu'], ['id' => 'other', 'name' => 'Lainnya']]" />
+                <x-mary-input wire:model="reference" label="Referensi (opsional)" placeholder="No. transfer / bukti" />
             </div>
     
             <x-slot:actions>

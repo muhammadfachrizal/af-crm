@@ -203,6 +203,8 @@ class OrderController extends ApiController
     {
         $this->authorize('update', $order);
 
+        app(\VentureDrake\LaravelCrm\Services\ApprovalService::class)->gate($order, 'convert', auth()->id());
+
         if ($order->invoiceComplete()) {
             return response()->json([
                 'message' => 'Order ini sudah lengkap terinvoice.',

@@ -57,6 +57,14 @@ class InvoiceSend extends Component
     {
         $this->validate();
 
+        try {
+            app(\VentureDrake\LaravelCrm\Services\ApprovalService::class)->gate($this->invoice, 'send', auth()->id());
+        } catch (\VentureDrake\LaravelCrm\Exceptions\ApprovalRequired $e) {
+            $this->warning($e->getMessage());
+
+            return;
+        }
+
         $this->generateUrl();
 
         if ($this->invoice->person) {

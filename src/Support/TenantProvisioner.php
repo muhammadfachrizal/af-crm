@@ -37,7 +37,7 @@ class TenantProvisioner
      * @param  array|null  $admin  name, email, password
      * @return array [Tenant, ?User]
      */
-    public function createTenant(array $data, ?array $admin = null, int $templateId = 1): array
+    public function createTenant(array $data, ?array $admin = null, int $templateId = 1, ?array $groups = null): array
     {
         $data['external_id'] = (string) Str::uuid();
         $data['code'] = strtoupper($data['code'] ?? '') ?: strtoupper(Str::slug($data['name'], ''));
@@ -45,17 +45,8 @@ class TenantProvisioner
 
         $tenant = \VentureDrake\LaravelCrm\Models\Tenant::create($data);
 
-        CurrentTenant::withoutTenancy(function () use ($templateId, $tenant) {
-            $this->cloneDefaults($templateId, $tenant->id);
-            $this->cloneRoles($templateId, $tenant->id);
-        });
-
-        CurrentTenant::runAs($tenant->id, function () {
-            \VentureDrake\LaravelCrm\Models\Shift::create([
-                'name' => 'Shift Reguler', 'start_time' => '08:00', 'end_time' => '17:00',
-                'working_days' => [1, 2, 3, 4, 5], 'is_default' => true, 'is_active' => true,
-            ]);
-        });
+        // $groups = null -> perilaku lama (semua grup). [] = tenant kosong, tanpa data default.
+        $this->generate($tenant->id, $groups ?? array_keys(self::GROUPS), $templateId);
 
         $user = null;
 
@@ -84,6 +75,176 @@ class TenantProvisioner
         }
 
         return [$tenant, $user];
+    }
+
+    /**
+     * Grup data default yang bisa dipilih (opsional) saat membuat tenant atau kapan saja sesudahnya.
+     * 'tables' = tabel (tanpa prefix) yang disalin dari tenant template, urutannya penting (induk dulu).
+     */
+    public const GROUPS = [
+        'roles' => ['label' => 'Role & permission', 'hint' => 'Salinan role (Admin, Manager, dst) beserta hak aksesnya'],
+        'settings' => ['label' => 'Pengaturan umum', 'hint' => 'Mata uang, format, dan pengaturan CRM lain', 'tables' => ['settings']],
+        'pipeline' => ['label' => 'Pipeline & tahapan', 'hint' => 'Pipeline, tahap, dan probabilitasnya', 'tables' => ['pipeline_stage_probabilities', 'pipelines', 'pipeline_stages']],
+        'types' => ['label' => 'Tipe alamat, kontak & organisasi', 'hint' => '', 'tables' => ['address_types', 'contact_types', 'organization_types']],
+        'industries' => ['label' => 'Industri', 'hint' => '', 'tables' => ['industries']],
+        'leads' => ['label' => 'Status & sumber lead', 'hint' => '', 'tables' => ['lead_statuses', 'lead_sources']],
+        'taxes' => ['label' => 'Pajak', 'hint' => 'Tarif pajak (mis. PPN)', 'tables' => ['tax_rates']],
+        'labels' => ['label' => 'Label', 'hint' => '', 'tables' => ['labels']],
+        'holidays' => ['label' => 'Hari libur', 'hint' => 'Untuk absensi dan shift', 'tables' => ['holidays']],
+        'templates' => ['label' => 'Template email & SMS', 'hint' => '', 'tables' => ['email_templates', 'sms_templates']],
+        'shift' => ['label' => 'Shift reguler (08:00-17:00, Senin-Jumat)', 'hint' => 'Dibuat bila tenant belum punya shift'],
+    ];
+
+    /** Tenant yang dipakai sebagai sumber salinan: tenant tertua selain target. */
+    public function defaultTemplateId(int $exceptTenantId): ?int
+    {
+        return \VentureDrake\LaravelCrm\Models\Tenant::withTrashed()->where('id', '!=', $exceptTenantId)->orderBy('id')->value('id');
+    }
+
+    /**
+     * Buat data default untuk tenant. AMAN diulang: grup yang sudah berisi data dilewati (tidak menggandakan).
+     *
+     * @param  string[]  $groups  kunci dari self::GROUPS
+     * @return array<string, array{status: string, count: int}>  status: created | skipped | missing-template | empty-template
+     */
+    public function generate(int $tenantId, array $groups, ?int $templateId = null): array
+    {
+        $report = [];
+        $templateId ??= $this->defaultTemplateId($tenantId);
+
+        CurrentTenant::withoutTenancy(function () use ($tenantId, $groups, $templateId, &$report) {
+            $prefix = config('laravel-crm.db_table_prefix', 'crm_');
+            $idMap = [];
+
+            foreach (self::GROUPS as $key => $def) {
+                if (! in_array($key, $groups, true)) {
+                    continue;
+                }
+
+                if ($key === 'shift') {
+                    $has = \VentureDrake\LaravelCrm\Models\Shift::withoutGlobalScopes()->where('tenant_id', $tenantId)->exists();
+                    if (! $has) {
+                        \VentureDrake\LaravelCrm\Models\Shift::create([
+                            'tenant_id' => $tenantId, 'name' => 'Shift Reguler', 'start_time' => '08:00', 'end_time' => '17:00',
+                            'working_days' => [1, 2, 3, 4, 5], 'is_default' => true, 'is_active' => true,
+                        ]);
+                    }
+                    $report[$key] = ['status' => $has ? 'skipped' : 'created', 'count' => $has ? 0 : 1];
+
+                    continue;
+                }
+
+                if (! $templateId) {
+                    $report[$key] = ['status' => 'missing-template', 'count' => 0];
+
+                    continue;
+                }
+
+                if ($key === 'roles') {
+                    $r = $this->syncRoles($templateId, $tenantId);
+                    $report[$key] = ['status' => ($r['created'] + $r['permissions_added']) > 0 ? 'created' : 'skipped', 'count' => $r['created']];
+
+                    continue;
+                }
+
+                // Salin tabel-tabel grup ini. Tabel yang sudah berisi di tenant tujuan dilewati.
+                $count = 0;
+                $skippedAll = true;
+
+                foreach ($def['tables'] as $name) {
+                    $table = $prefix.$name;
+
+                    if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'tenant_id')) {
+                        continue;
+                    }
+
+                    $hasSoft = Schema::hasColumn($table, 'deleted_at');
+                    $exists = DB::table($table)->where('tenant_id', $tenantId)->when($hasSoft, fn ($q) => $q->whereNull('deleted_at'))->exists();
+
+                    if ($exists) {
+                        continue;
+                    }
+
+                    $skippedAll = false;
+                    $fks = $this->tables[$name] ?? [];
+
+                    foreach (DB::table($table)->where('tenant_id', $templateId)->when($hasSoft, fn ($q) => $q->whereNull('deleted_at'))->get() as $row) {
+                        $data = (array) $row;
+                        $oldId = $data['id'];
+                        unset($data['id']);
+                        $data['tenant_id'] = $tenantId;
+
+                        if (array_key_exists('external_id', $data)) {
+                            $data['external_id'] = (string) Str::uuid();
+                        }
+
+                        foreach ($fks as $col => $parent) {
+                            if (! empty($data[$col]) && isset($idMap[$parent][$data[$col]])) {
+                                $data[$col] = $idMap[$parent][$data[$col]];
+                            }
+                        }
+
+                        $idMap[$name][$oldId] = DB::table($table)->insertGetId($data);
+                        $count++;
+                    }
+                }
+
+                $report[$key] = ['status' => $skippedAll ? 'skipped' : ($count > 0 ? 'created' : 'empty-template'), 'count' => $count];
+            }
+        });
+
+        return $report;
+    }
+
+    /**
+     * Samakan role tenant dengan tenant template: role yang belum ada dibuat, dan permission yang kurang
+     * pada role bernama sama DITAMBAHKAN. Tidak ada yang dihapus (perubahan manual di tenant tetap aman).
+     *
+     * @return array{created: int, permissions_added: int}
+     */
+    public function syncRoles(int $fromTenantId, int $toTenantId): array
+    {
+        $rolesTable = config('permission.table_names.roles', 'roles');
+        $pivot = config('permission.table_names.role_has_permissions', 'role_has_permissions');
+        $roleKey = config('permission.column_names.role_pivot_key') ?? 'role_id';
+        $out = ['created' => 0, 'permissions_added' => 0];
+
+        if (! Schema::hasTable($rolesTable) || ! Schema::hasColumn($rolesTable, 'tenant_id')) {
+            return $out;
+        }
+
+        $existing = DB::table($rolesTable)->where('tenant_id', $toTenantId)->get()->keyBy(fn ($r) => $r->name.'|'.($r->guard_name ?? ''));
+
+        foreach (DB::table($rolesTable)->where('tenant_id', $fromTenantId)->get() as $row) {
+            $data = (array) $row;
+            $oldId = $data['id'];
+            $key = $row->name.'|'.($row->guard_name ?? '');
+
+            if (isset($existing[$key])) {
+                $newId = $existing[$key]->id;
+            } else {
+                unset($data['id']);
+                $data['tenant_id'] = $toTenantId;
+
+                if (array_key_exists('external_id', $data)) {
+                    $data['external_id'] = (string) Str::uuid();
+                }
+
+                $newId = DB::table($rolesTable)->insertGetId($data);
+                $out['created']++;
+            }
+
+            $have = DB::table($pivot)->where($roleKey, $newId)->pluck('permission_id')->all();
+
+            foreach (DB::table($pivot)->where($roleKey, $oldId)->pluck('permission_id') as $permId) {
+                if (! in_array($permId, $have, true)) {
+                    DB::table($pivot)->insert([$roleKey => $newId, 'permission_id' => $permId]);
+                    $out['permissions_added']++;
+                }
+            }
+        }
+
+        return $out;
     }
 
     /** Salin role + permission-nya dari tenant template (nama role boleh sama antar tenant). */

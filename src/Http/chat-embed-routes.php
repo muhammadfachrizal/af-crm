@@ -16,7 +16,14 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::group(['prefix' => 'p/chat'], function () {
+// Webhook WhatsApp Cloud API (Meta). Sengaja TANPA throttle: Meta bisa mengirim banyak event sekaligus.
+Route::get('p/whatsapp/webhook', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\WhatsAppWebhookController@verify')
+    ->name('laravel-crm.portal.whatsapp.verify');
+Route::post('p/whatsapp/webhook', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\WhatsAppWebhookController@receive')
+    ->name('laravel-crm.portal.whatsapp.receive');
+
+// Endpoint publik widget: dibatasi per IP (dulu tanpa batas -> rawan spam). Polling widget 4 dtk = 15 request/menit.
+Route::group(['prefix' => 'p/chat', 'middleware' => ['throttle:120,1,chat']], function () {
 
     // Loader script: <script src="/p/chat/{key}.js"></script>
     Route::get('{publicKey}.js', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\ChatWidgetEmbedController@script')
@@ -28,15 +35,18 @@ Route::group(['prefix' => 'p/chat'], function () {
 
     // JSON API — token-authenticated
     Route::match(['post', 'options'], '{publicKey}/init', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\ChatWidgetEmbedController@init')
+        ->middleware('throttle:20,1,chat-start')
         ->name('laravel-crm.portal.chat.init');
 
     Route::get('{publicKey}/messages', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\ChatWidgetEmbedController@messages')
         ->name('laravel-crm.portal.chat.messages');
 
     Route::match(['post', 'options'], '{publicKey}/messages/send', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\ChatWidgetEmbedController@send')
+        ->middleware('throttle:20,1,chat-send')
         ->name('laravel-crm.portal.chat.send');
 
     Route::match(['post', 'options'], '{publicKey}/identify', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\ChatWidgetEmbedController@identify')
+        ->middleware('throttle:20,1,chat-start')
         ->name('laravel-crm.portal.chat.identify');
 
     Route::match(['post', 'options'], '{publicKey}/markread', 'VentureDrake\LaravelCrm\Http\Controllers\Portal\ChatWidgetEmbedController@markRead')

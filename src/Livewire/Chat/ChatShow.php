@@ -42,11 +42,17 @@ class ChatShow extends Component
     {
         $this->validate(['body' => 'required|string|max:5000']);
 
-        app(ChatService::class)->sendAgentMessage(
-            $this->conversation,
-            auth()->id(),
-            $this->body
-        );
+        try {
+            app(ChatService::class)->sendAgentMessage(
+                $this->conversation,
+                auth()->id(),
+                $this->body
+            );
+        } catch (\DomainException $e) {
+            $this->error($e->getMessage());
+
+            return;
+        }
 
         $this->body = '';
         $this->success(ucfirst(trans('laravel-crm::lang.message_sent')));
@@ -67,50 +73,7 @@ class ChatShow extends Component
             return;
         }
 
-        $visitor = $this->conversation->visitor;
-
-        // Reuse existing Person if the visitor was already linked, or create one
-        $person = $visitor?->person;
-
-        if (! $person && ($visitor?->name || $visitor?->email)) {
-            $nameParts = $visitor->name ? explode(' ', trim($visitor->name), 2) : [];
-
-            $person = Person::create([
-                'external_id' => Uuid::uuid4()->toString(),
-                'first_name' => $nameParts[0] ?? null,
-                'last_name' => $nameParts[1] ?? null,
-                'user_created_id' => auth()->id(),
-                'user_updated_id' => auth()->id(),
-            ]);
-
-            if ($visitor->email) {
-                $person->emails()->create([
-                    'address' => $visitor->email,
-                    'primary' => true,
-                    'user_created_id' => auth()->id(),
-                    'user_updated_id' => auth()->id(),
-                ]);
-            }
-
-            // Link visitor → person so future conversions reuse it
-            $visitor->update(['person_id' => $person->id]);
-        }
-
-        $title = $visitor?->name
-            ? ucfirst(trans('laravel-crm::lang.chat_lead_title', ['name' => $visitor->name]))
-            : ucfirst(trans('laravel-crm::lang.chat_lead_title_unknown'));
-
-        $lead = Lead::create([
-            'external_id' => Uuid::uuid4()->toString(),
-            'title' => $title,
-            'person_id' => $person?->id,
-            'lead_status_id' => 1,
-            'user_owner_id' => auth()->id(),
-            'user_created_id' => auth()->id(),
-            'user_updated_id' => auth()->id(),
-        ]);
-
-        $this->conversation->update(['lead_id' => $lead->id]);
+        $lead = app(ChatService::class)->convertToLead($this->conversation, (int) auth()->id())['lead'];
 
         $this->success(
             ucfirst(trans('laravel-crm::lang.chat_converted_to_lead')),
