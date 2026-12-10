@@ -24,6 +24,7 @@ use VentureDrake\LaravelCrm\Console\Commands\IssueApiToken;
 use VentureDrake\LaravelCrm\Console\Commands\MergeDuplicateCustomers;
 use VentureDrake\LaravelCrm\Console\Commands\WhatsAppSetup;
 use VentureDrake\LaravelCrm\Console\Commands\AutomationRun;
+use VentureDrake\LaravelCrm\Console\Commands\GrantChatPermissions;
 use VentureDrake\LaravelCrm\Console\Commands\TenantAssign;
 use VentureDrake\LaravelCrm\Console\Commands\TenantCreate;
 use VentureDrake\LaravelCrm\Console\LaravelCrmAddressTypes;
@@ -933,6 +934,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 MergeDuplicateCustomers::class,
                 WhatsAppSetup::class,
                 AutomationRun::class,
+                GrantChatPermissions::class,
             ]);
 
         }
@@ -957,6 +959,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
         Livewire::component('crm-audit-trail', \VentureDrake\LaravelCrm\Livewire\Audit\AuditTrail::class);
         Livewire::component('crm-audit-log-index', \VentureDrake\LaravelCrm\Livewire\Audit\AuditLogIndex::class);
         Livewire::component('crm-automation-index', \VentureDrake\LaravelCrm\Livewire\Automation\AutomationIndex::class);
+        Livewire::component('crm-chat-fab', \VentureDrake\LaravelCrm\Livewire\Chat\ChatFab::class);
         Livewire::component('crm-commission-index', \VentureDrake\LaravelCrm\Livewire\Commissions\CommissionIndex::class);
         Livewire::component('crm-approval-index', \VentureDrake\LaravelCrm\Livewire\Approvals\ApprovalIndex::class);
         Livewire::component('crm-tenant-index', \VentureDrake\LaravelCrm\Livewire\Tenants\TenantIndex::class);

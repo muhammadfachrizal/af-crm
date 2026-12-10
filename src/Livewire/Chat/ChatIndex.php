@@ -32,6 +32,70 @@ class ChatIndex extends Component
     #[Url]
     public array $sortBy = ['column' => 'visitor_last_seen_at', 'direction' => 'desc'];
 
+    // --- Chat baru (WhatsApp lewat template) ---
+    public bool $showStart = false;
+
+    public string $startPhone = '';
+
+    public string $startName = '';
+
+    public string $startTemplate = 'hello_world';
+
+    public string $startLanguage = 'en_US';
+
+    public string $startParams = '';
+
+    public function openStart(): void
+    {
+        abort_unless(auth()->user()?->can('reply crm chat'), 403);
+
+        $this->reset(['startPhone', 'startName', 'startParams']);
+        $this->startTemplate = 'hello_world';
+        $this->startLanguage = 'en_US';
+        $this->resetValidation();
+        $this->showStart = true;
+    }
+
+    public function startChat()
+    {
+        abort_unless(auth()->user()?->can('reply crm chat'), 403);
+
+        $this->validate([
+            'startPhone' => ['required', 'string', 'max:32'],
+            'startName' => ['nullable', 'string', 'max:120'],
+            'startTemplate' => ['required', 'string', 'regex:/^[a-z0-9_]+$/'],
+            'startLanguage' => ['required', 'string', 'max:10'],
+        ]);
+
+        $widget = \VentureDrake\LaravelCrm\Models\ChatWidget::where('channel', 'whatsapp')->where('is_active', true)->first();
+
+        if (! $widget) {
+            $this->error('Saluran WhatsApp belum dipasang (lihat WHATSAPP_SETUP.md).');
+
+            return;
+        }
+
+        try {
+            $conversation = app(ChatService::class)->startWhatsApp(
+                $widget,
+                $this->startPhone,
+                $this->startName ?: null,
+                $this->startTemplate,
+                $this->startLanguage,
+                array_values(array_filter(array_map('trim', explode(',', $this->startParams)), fn ($p) => $p !== '')),
+                (int) auth()->id()
+            );
+        } catch (\DomainException $e) {
+            $this->error($e->getMessage());
+
+            return;
+        }
+
+        $this->showStart = false;
+
+        return redirect()->route('laravel-crm.chat.show', $conversation);
+    }
+
     public function headers(): array
     {
         return [

@@ -4,6 +4,9 @@
             <x-mary-input placeholder="{{ ucfirst(__('laravel-crm::lang.search_chat')) }}..." wire:model.live.debounce="search" icon="o-magnifying-glass" clearable />
         </x-slot:middle>
         <x-slot:actions>
+            @can('reply crm chat')
+                <x-mary-button label="Chat baru" icon="o-plus" class="btn-primary text-white" wire:click="openStart" />
+            @endcan
             <x-mary-select wire:model.live="status" :options="[
                 ['id' => 'open', 'name' => ucfirst(__('laravel-crm::lang.open'))],
                 ['id' => 'pending', 'name' => ucfirst(__('laravel-crm::lang.pending'))],
@@ -75,5 +78,22 @@
             @endscope
         </x-mary-table>
     </x-mary-card>
-</div>
 
+    {{-- Chat baru: mulai percakapan WhatsApp lewat template --}}
+    <x-mary-drawer wire:model="showStart" title="Chat baru (WhatsApp)" subtitle="Pesan pertama harus berupa template yang sudah disetujui Meta" separator with-close-button close-on-escape class="w-11/12 lg:w-1/3" right>
+        <x-mary-form wire:submit="startChat">
+            <div class="grid gap-3">
+                <x-mary-input label="Nomor WhatsApp" wire:model="startPhone" placeholder="0812xxxxxxx atau +62812xxxxxxx" icon="o-phone" />
+                <x-mary-input label="Nama (opsional)" wire:model="startName" />
+                <x-mary-input label="Nama template" wire:model="startTemplate" hint="Nomor uji Meta menyediakan hello_world (bahasa en_US)." />
+                <x-mary-input label="Kode bahasa template" wire:model="startLanguage" hint="Mis. id, en_US" />
+                <x-mary-input label="Isi variabel template (opsional)" wire:model="startParams" hint="Pisahkan dengan koma, urut sesuai variabel 1, 2, 3 pada template" />
+                <div class="text-xs opacity-60">Setelah pelanggan membalas, kamu bisa chat bebas selama 24 jam.</div>
+            </div>
+            <x-slot:actions>
+                <x-mary-button label="Batal" @click="$wire.showStart = false" />
+                <x-mary-button label="Kirim" icon="o-paper-airplane" class="btn-primary text-white" type="submit" spinner="startChat" />
+            </x-slot:actions>
+        </x-mary-form>
+    </x-mary-drawer>
+</div>

@@ -133,6 +133,67 @@ class ChatService
         return $message;
     }
 
+    /** Normalisasi nomor ke format WhatsApp (digit dengan kode negara). Tanpa kode negara dianggap Indonesia (62). */
+    public function waNumber(string $phone): string
+    {
+        $raw = trim($phone);
+        $digits = preg_replace('/\D+/', '', $raw);
+
+        if ($digits === '') {
+            throw new \DomainException('Nomor tidak valid.');
+        }
+
+        if (str_starts_with($raw, '+') || str_starts_with($digits, '62')) {
+            return $digits;
+        }
+
+        return '62'.ltrim($digits, '0');
+    }
+
+    /**
+     * Mulai (atau lanjutkan) percakapan WhatsApp dengan pelanggan lewat TEMPLATE. WhatsApp tidak mengizinkan pesan
+     * pertama berupa teks bebas; setelah pelanggan membalas, jendela 24 jam terbuka dan agen bisa chat bebas.
+     *
+     * @param  string[]  $params
+     * @throws \DomainException
+     */
+    public function startWhatsApp(ChatWidget $widget, string $phone, ?string $name, string $template, string $language, array $params, int $userId): ChatConversation
+    {
+        $to = $this->waNumber($phone);
+        $whatsapp = app(WhatsAppService::class);
+
+        // Kirim dulu: kalau ditolak Meta (template belum disetujui, nomor tidak valid, dst) tidak ada data yang tersisa.
+        $result = $whatsapp->sendTemplate($widget, $to, $template, $language, $params);
+
+        if (! $result['ok']) {
+            throw new \DomainException($result['error'] ?: 'Gagal mengirim template WhatsApp.');
+        }
+
+        $visitor = $whatsapp->findOrCreateVisitor($widget, $to, $name ?: null);
+
+        if ($name && ! $visitor->name) {
+            $visitor->update(['name' => $name]);
+        }
+
+        $conversation = $this->openConversationForVisitor($visitor);
+
+        $message = ChatMessage::create([
+            'chat_conversation_id' => $conversation->id,
+            'team_id' => $conversation->team_id,
+            'sender_type' => 'user',
+            'sender_id' => $userId,
+            'body' => '[Template: '.$template.']'.($params ? ' '.implode(' · ', $params) : ''),
+        ]);
+
+        $message->forceFill(['wa_message_id' => $result['id'], 'delivery_status' => 'sent'])->saveQuietly();
+
+        if (! $conversation->user_assigned_id) {
+            $conversation->update(['user_assigned_id' => $userId]);
+        }
+
+        return $conversation;
+    }
+
     protected function deliverWhatsApp(ChatConversation $conversation, ChatMessage $message): void
     {
         $widget = $conversation->widget;

@@ -3,7 +3,7 @@
     @php($online = $visitor?->isOnline() ?? false)
     <x-mary-header
         title="{{ $conversation->chat_id }} — {{ $visitor?->displayName() }}"
-        subtitle="{{ $visitor?->email }}"
+        subtitle="{{ collect([$visitor?->phone ? '+'.ltrim($visitor->phone, '+') : null, $visitor?->email])->filter()->implode(' · ') }}"
         separator progress-indicator>
         <x-slot:middle>
             <div class="flex items-center gap-2 text-sm">
@@ -18,6 +18,9 @@
             </div>
         </x-slot:middle>
         <x-slot:actions>
+            @if($visitor?->phone)
+                <x-mary-button label="Telepon" icon="o-phone" link="tel:+{{ ltrim($visitor->phone, '+') }}" external class="btn-sm btn-outline" />
+            @endif
             <x-mary-button label="{{ ucfirst(__('laravel-crm::lang.back_to_chat')) }}" link="{{ url(route('laravel-crm.chat.index')) }}" icon="fas.angle-double-left" class="btn-sm btn-outline" />
             @if($conversation->lead_id)
                 <x-mary-button

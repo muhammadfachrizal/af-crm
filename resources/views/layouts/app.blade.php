@@ -23,8 +23,10 @@
         <!-- Styles -->
         @livewireStyles
         @include('laravel-crm::layouts.partials.crm-theme')
+        <link rel="icon" type="image/png" href="{{ asset('images/pintrax-icon.png') }}">
+        <link rel="apple-touch-icon" href="{{ asset('images/pintrax-icon.png') }}">
 
-        @include('laravel-crm::layouts.partials.favicon')
+        {{-- @include('laravel-crm::layouts.partials.favicon') --}}
         <link
             rel="stylesheet"
             href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -47,7 +49,7 @@
                 href="{{ url(route('laravel-crm.dashboard')) }}"
             >
                 <img
-                    src="{{ asset('images/company-logo-dark.png') }}"
+                    src="{{ asset('images/company-logo.png') }}"
                     width="215"
                     class="block dark:hidden"
                 />
@@ -680,6 +682,7 @@
                 {{-- ========================================================= --}}
 
                 @if (
+                    (auth()->user()?->can('view crm chat') ?? false) ||
                     (config('laravel-crm.chat.enabled') ?? false) ||
                     (config('laravel-crm.email-marketing.enabled') ?? false) ||
                     (config('laravel-crm.sms-marketing.enabled') ?? false)
@@ -696,6 +699,8 @@
                                     title="{{ ucfirst(__('laravel-crm::lang.chat')) }}"
                                     icon="fas.comments"
                                     link="{{ url(route('laravel-crm.chat.index')) }}"
+                                    badge="{{ \VentureDrake\LaravelCrm\Support\ChatUnread::count() ?: '' }}"
+                                    badge-classes="badge-error text-white"
                                 />
                             @endcan
                         @endhaschatenabled
@@ -1091,6 +1096,8 @@
     <x-mary-toast />
 
     @stack('modals')
+    <livewire:crm-chat-fab />
+
     @livewireScripts
     @stack('livewire-js')
     </body>

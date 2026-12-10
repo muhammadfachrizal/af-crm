@@ -63,6 +63,53 @@ class WhatsAppService
         return ['ok' => false, 'id' => null, 'error' => Str::limit($error, 240, '')];
     }
 
+    /**
+     * Kirim pesan TEMPLATE (satu-satunya cara memulai percakapan / membalas di luar jendela 24 jam).
+     * Template harus sudah dibuat & disetujui di Meta (nomor uji Meta menyediakan "hello_world" bahasa en_US).
+     *
+     * @param  string[]  $params  isi variabel {{1}}, {{2}}, ... pada badan template
+     * @return array{ok: bool, id: ?string, error: ?string}
+     */
+    public function sendTemplate(ChatWidget $widget, string $to, string $name, string $language = 'id', array $params = []): array
+    {
+        $token = $widget->setting('access_token');
+
+        if (! $token || ! $widget->wa_phone_number_id) {
+            return ['ok' => false, 'id' => null, 'error' => 'WhatsApp belum dikonfigurasi (token / phone number id).'];
+        }
+
+        $template = ['name' => $name, 'language' => ['code' => $language]];
+
+        if ($params) {
+            $template['components'] = [[
+                'type' => 'body',
+                'parameters' => array_map(fn ($p) => ['type' => 'text', 'text' => (string) $p], array_values($params)),
+            ]];
+        }
+
+        try {
+            $response = Http::withToken($token)->timeout(15)->acceptJson()->post($this->endpoint($widget), [
+                'messaging_product' => 'whatsapp',
+                'recipient_type' => 'individual',
+                'to' => preg_replace('/\D+/', '', $to),
+                'type' => 'template',
+                'template' => $template,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('[laravel-crm] WhatsApp template send failed: '.$e->getMessage());
+
+            return ['ok' => false, 'id' => null, 'error' => 'Tidak bisa menghubungi WhatsApp (jaringan).'];
+        }
+
+        if ($response->successful()) {
+            return ['ok' => true, 'id' => $response->json('messages.0.id'), 'error' => null];
+        }
+
+        $error = (string) ($response->json('error.message') ?? ('HTTP '.$response->status()));
+
+        return ['ok' => false, 'id' => null, 'error' => Str::limit($error, 240, '')];
+    }
+
     /** Tandai pesan pelanggan sebagai sudah dibaca (centang biru di sisi pelanggan). Gagal = diabaikan. */
     public function markRead(ChatWidget $widget, string $waMessageId): void
     {
@@ -181,7 +228,7 @@ class WhatsAppService
         }
     }
 
-    protected function findOrCreateVisitor(ChatWidget $widget, string $waId, ?string $profileName): ChatVisitor
+    public function findOrCreateVisitor(ChatWidget $widget, string $waId, ?string $profileName): ChatVisitor
     {
         $visitor = ChatVisitor::where('chat_widget_id', $widget->id)->where('phone', $waId)->first();
 

@@ -201,6 +201,7 @@ Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team', 'laravel-c
 
     // --- Chat (website + WhatsApp) untuk inbox mobile ---
     Route::get('chats', [ChatConversationController::class, 'index'])->name('laravel-crm.api.v2.chats.index');
+    Route::post('chats/start', [ChatConversationController::class, 'start'])->name('laravel-crm.api.v2.chats.start');
     Route::get('chats/unread-count', [ChatConversationController::class, 'unreadCount'])->name('laravel-crm.api.v2.chats.unread-count');
     Route::get('chats/{chat:external_id}', [ChatConversationController::class, 'show'])->name('laravel-crm.api.v2.chats.show');
     Route::post('chats/{chat:external_id}/messages', [ChatConversationController::class, 'reply'])->name('laravel-crm.api.v2.chats.reply');

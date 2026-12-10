@@ -67,6 +67,45 @@ class ChatConversationController extends ApiController
         ]);
     }
 
+    // POST chats/start  {phone, name?, template, language?, params?[]}  -> mulai chat WhatsApp lewat template
+    public function start(Request $request): JsonResponse
+    {
+        abort_unless($request->user()->can('reply crm chat'), 403);
+
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:32'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'template' => ['required', 'string', 'max:512', 'regex:/^[a-z0-9_]+$/'],
+            'language' => ['nullable', 'string', 'max:10'],
+            'params' => ['nullable', 'array', 'max:10'],
+            'params.*' => ['nullable', 'string', 'max:300'],
+        ]);
+
+        $widget = \VentureDrake\LaravelCrm\Models\ChatWidget::where('channel', 'whatsapp')->where('is_active', true)->first();
+
+        if (! $widget) {
+            return response()->json(['message' => 'Saluran WhatsApp belum dipasang. Lihat panduan WHATSAPP_SETUP.md (crm:whatsapp-setup).'], 422);
+        }
+
+        try {
+            $conversation = $this->chat->startWhatsApp(
+                $widget,
+                $data['phone'],
+                $data['name'] ?? null,
+                $data['template'],
+                $data['language'] ?? 'id',
+                array_values(array_filter($data['params'] ?? [], fn ($p) => $p !== null && $p !== '')),
+                $request->user()->id
+            );
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        $conversation->load(['visitor.person', 'latestMessage', 'assignedToUser', 'lead']);
+
+        return response()->json(['data' => $this->conversationArray($conversation, true)], 201);
+    }
+
     // GET chats/unread-count  -> untuk badge di menu
     public function unreadCount(): JsonResponse
     {
