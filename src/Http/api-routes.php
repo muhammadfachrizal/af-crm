@@ -4,7 +4,9 @@ use Illuminate\Support\Facades\Route;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\AuthController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\ApprovalController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\AuditLogController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\CallController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\ChatConversationController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\TeamChatController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\CommissionController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\InvoicePaymentController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\ReceivableController;
@@ -187,6 +189,26 @@ Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team', 'laravel-c
     Route::post('invoices/{invoice:external_id}/payments', [InvoicePaymentController::class, 'store'])->name('laravel-crm.api.v2.invoices.payments.store');
     Route::delete('invoices/{invoice:external_id}/payments/{payment:external_id}', [InvoicePaymentController::class, 'destroy'])->name('laravel-crm.api.v2.invoices.payments.destroy');
     Route::get('receivables', [ReceivableController::class, 'index'])->name('laravel-crm.api.v2.receivables.index');
+
+    // --- Chat antar pengguna & panggilan suara ---
+    Route::get('team-chat/users', [TeamChatController::class, 'users'])->name('laravel-crm.api.v2.team-chat.users');
+    Route::get('team-chat/threads', [TeamChatController::class, 'index'])->name('laravel-crm.api.v2.team-chat.index');
+    Route::get('team-chat/unread', [TeamChatController::class, 'unread'])->name('laravel-crm.api.v2.team-chat.unread');
+    Route::post('team-chat/direct', [TeamChatController::class, 'direct'])->name('laravel-crm.api.v2.team-chat.direct');
+    Route::post('team-chat/groups', [TeamChatController::class, 'group'])->name('laravel-crm.api.v2.team-chat.group');
+    Route::get('team-chat/threads/{thread:external_id}', [TeamChatController::class, 'show'])->name('laravel-crm.api.v2.team-chat.show');
+    Route::post('team-chat/threads/{thread:external_id}/messages', [TeamChatController::class, 'send'])->name('laravel-crm.api.v2.team-chat.send');
+    Route::post('team-chat/threads/{thread:external_id}/read', [TeamChatController::class, 'read'])->name('laravel-crm.api.v2.team-chat.read');
+    Route::post('team-chat/threads/{thread:external_id}/leave', [TeamChatController::class, 'leave'])->name('laravel-crm.api.v2.team-chat.leave');
+    Route::post('team-chat/threads/{thread:external_id}/members', [TeamChatController::class, 'addMembers'])->name('laravel-crm.api.v2.team-chat.members');
+
+    Route::get('calls/ice', [CallController::class, 'ice'])->name('laravel-crm.api.v2.calls.ice');
+    Route::get('calls/poll', [CallController::class, 'poll'])->name('laravel-crm.api.v2.calls.poll');
+    Route::post('calls', [CallController::class, 'start'])->name('laravel-crm.api.v2.calls.start');
+    Route::post('calls/{call:external_id}/accept', [CallController::class, 'accept'])->name('laravel-crm.api.v2.calls.accept');
+    Route::post('calls/{call:external_id}/decline', [CallController::class, 'decline'])->name('laravel-crm.api.v2.calls.decline');
+    Route::post('calls/{call:external_id}/end', [CallController::class, 'end'])->name('laravel-crm.api.v2.calls.end');
+    Route::post('calls/{call:external_id}/signal', [CallController::class, 'signal'])->name('laravel-crm.api.v2.calls.signal');
 
     // --- Komisi & performa ---
     Route::get('commissions/me', [CommissionController::class, 'me'])->name('laravel-crm.api.v2.commissions.me');

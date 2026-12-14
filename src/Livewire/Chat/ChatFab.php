@@ -13,8 +13,8 @@ class ChatFab extends Component
     public function mount(): void
     {
         $this->visible = auth()->check()
-            && (bool) auth()->user()->can('view crm chat')
-            && ! request()->routeIs('laravel-crm.chat.*');
+            && ! request()->routeIs('laravel-crm.chat.*')
+            && ! request()->routeIs('laravel-crm.team-chat.*');
     }
 
     public function render()
@@ -23,10 +23,15 @@ class ChatFab extends Component
 
         if ($this->visible) {
             try {
-                $count = (int) ChatMessage::where('sender_type', 'visitor')
-                    ->whereNull('read_at')
-                    ->whereHas('conversation', fn ($q) => $q->where('status', '!=', 'closed'))
-                    ->count();
+                // chat tim + chat pelanggan (yang terakhir hanya untuk yang berizin)
+                $count = app(\VentureDrake\LaravelCrm\Services\TeamChatService::class)->unreadTotal((int) auth()->id());
+
+                if (auth()->user()->can('view crm chat')) {
+                    $count += (int) ChatMessage::where('sender_type', 'visitor')
+                        ->whereNull('read_at')
+                        ->whereHas('conversation', fn ($q) => $q->where('status', '!=', 'closed'))
+                        ->count();
+                }
             } catch (\Throwable $e) {
                 $count = 0;
             }

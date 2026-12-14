@@ -1,0 +1,301 @@
+<?php
+
+namespace VentureDrake\LaravelCrm\Services;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use VentureDrake\LaravelCrm\Models\TeamMessage;
+use VentureDrake\LaravelCrm\Models\TeamThread;
+use VentureDrake\LaravelCrm\Models\TeamThreadMember;
+use VentureDrake\LaravelCrm\Support\Notifier;
+
+/** Chat antar pengguna: percakapan langsung dan grup. */
+class TeamChatService
+{
+    protected function userModel(): string
+    {
+        return config('auth.providers.users.model');
+    }
+
+    /** Pengguna yang bisa diajak chat (punya akses CRM), selain diri sendiri. */
+    public function directory(int $exceptUserId)
+    {
+        return $this->userModel()::where('crm_access', 1)->where('id', '!=', $exceptUserId)->orderBy('name')->get(['id', 'name', 'email']);
+    }
+
+    public function directThread(int $userId, int $otherId): TeamThread
+    {
+        if ($userId === $otherId || ! $this->userModel()::where('id', $otherId)->where('crm_access', 1)->exists()) {
+            throw new \DomainException('Pengguna tidak ditemukan.');
+        }
+
+        $key = min($userId, $otherId).':'.max($userId, $otherId);
+        $thread = TeamThread::where('type', 'direct')->where('direct_key', $key)->first();
+
+        if ($thread) {
+            return $thread;
+        }
+
+        return DB::transaction(function () use ($userId, $otherId, $key) {
+            $thread = TeamThread::create([
+                'external_id' => (string) Str::uuid(),
+                'type' => 'direct',
+                'direct_key' => $key,
+                'created_by' => $userId,
+            ]);
+
+            foreach ([$userId, $otherId] as $id) {
+                TeamThreadMember::create(['team_thread_id' => $thread->id, 'user_id' => $id]);
+            }
+
+            return $thread;
+        });
+    }
+
+    /** @param int[] $userIds */
+    public function createGroup(int $creatorId, string $name, array $userIds): TeamThread
+    {
+        $ids = collect($userIds)->map(fn ($i) => (int) $i)->push($creatorId)->unique()->values();
+        $valid = $this->userModel()::whereIn('id', $ids)->where('crm_access', 1)->pluck('id');
+
+        if ($valid->count() < 3) {
+            throw new \DomainException('Grup butuh minimal 3 anggota (termasuk kamu). Untuk 2 orang pakai chat langsung.');
+        }
+
+        return DB::transaction(function () use ($creatorId, $name, $valid) {
+            $thread = TeamThread::create([
+                'external_id' => (string) Str::uuid(),
+                'type' => 'group',
+                'name' => trim($name) ?: 'Grup baru',
+                'created_by' => $creatorId,
+            ]);
+
+            foreach ($valid as $id) {
+                TeamThreadMember::create(['team_thread_id' => $thread->id, 'user_id' => (int) $id, 'role' => (int) $id === $creatorId ? 'admin' : 'member']);
+            }
+
+            $this->system($thread, 'Grup dibuat');
+
+            return $thread;
+        });
+    }
+
+    public function member(TeamThread $thread, int $userId): ?TeamThreadMember
+    {
+        return TeamThreadMember::where('team_thread_id', $thread->id)->where('user_id', $userId)->whereNull('left_at')->first();
+    }
+
+    public function authorize(TeamThread $thread, int $userId): TeamThreadMember
+    {
+        $member = $this->member($thread, $userId);
+
+        abort_unless($member, 403, 'Kamu bukan anggota percakapan ini.');
+
+        return $member;
+    }
+
+    // ------------------------------------------------------------------ pesan
+
+    public function send(TeamThread $thread, int $userId, string $body): TeamMessage
+    {
+        $this->authorize($thread, $userId);
+
+        $body = trim($body);
+
+        if ($body === '') {
+            throw new \DomainException('Pesan kosong.');
+        }
+
+        $message = TeamMessage::create([
+            'external_id' => (string) Str::uuid(),
+            'team_thread_id' => $thread->id,
+            'user_id' => $userId,
+            'type' => 'text',
+            'body' => $body,
+        ]);
+
+        $thread->forceFill(['last_message_at' => now()])->saveQuietly();
+
+        // pengirim otomatis dianggap sudah membaca sampai pesannya sendiri
+        TeamThreadMember::where('team_thread_id', $thread->id)->where('user_id', $userId)->update(['last_read_message_id' => $message->id]);
+
+        $this->notifyOthers($thread, $userId, $body);
+
+        return $message;
+    }
+
+    public function system(TeamThread $thread, string $body, ?int $callId = null, ?int $userId = null): TeamMessage
+    {
+        $message = TeamMessage::create([
+            'external_id' => (string) Str::uuid(),
+            'team_thread_id' => $thread->id,
+            'user_id' => $userId,
+            'type' => $callId ? 'call' : 'system',
+            'body' => $body,
+            'team_call_id' => $callId,
+        ]);
+
+        $thread->forceFill(['last_message_at' => now()])->saveQuietly();
+
+        return $message;
+    }
+
+    protected function notifyOthers(TeamThread $thread, int $senderId, string $body): void
+    {
+        $sender = $this->userModel()::find($senderId);
+        $ids = TeamThreadMember::where('team_thread_id', $thread->id)->whereNull('left_at')->where('user_id', '!=', $senderId)->pluck('user_id')->all();
+
+        foreach ($ids as $id) {
+            // jangan membanjiri push: satu per 6 detik per penerima per percakapan
+            if (! Cache::add("crm-team-push:{$thread->id}:{$id}", 1, now()->addSeconds(6))) {
+                continue;
+            }
+
+            Notifier::send(
+                [(int) $id],
+                $thread->isGroup() ? ($thread->name.' · '.($sender?->name ?? '')) : ($sender?->name ?? 'Pesan baru'),
+                mb_strimwidth($body, 0, 120, '…'),
+                'team_chat',
+                ['id' => (string) $thread->external_id]
+            );
+        }
+    }
+
+    public function markRead(TeamThread $thread, int $userId): void
+    {
+        $member = $this->authorize($thread, $userId);
+        $last = (int) TeamMessage::where('team_thread_id', $thread->id)->max('id');
+
+        if ($last > $member->last_read_message_id) {
+            $member->forceFill(['last_read_message_id' => $last])->save();
+        }
+    }
+
+    public function unreadIn(TeamThread $thread, TeamThreadMember $member, int $userId): int
+    {
+        return (int) TeamMessage::where('team_thread_id', $thread->id)
+            ->where('id', '>', $member->last_read_message_id)
+            ->whereNotNull('user_id')
+            ->where('user_id', '!=', $userId)
+            ->count();
+    }
+
+    public function unreadTotal(int $userId): int
+    {
+        try {
+            $total = 0;
+
+            foreach (TeamThreadMember::where('user_id', $userId)->whereNull('left_at')->get() as $m) {
+                $total += (int) TeamMessage::where('team_thread_id', $m->team_thread_id)
+                    ->where('id', '>', $m->last_read_message_id)->whereNotNull('user_id')->where('user_id', '!=', $userId)->count();
+            }
+
+            return $total;
+        } catch (\Throwable $e) {
+            return 0;
+        }
+    }
+
+    // ------------------------------------------------------------------ daftar
+
+    /** Percakapan milik user, terbaru dulu, siap ditampilkan (nama lawan bicara/grup, pesan terakhir, belum dibaca). */
+    public function threadsFor(int $userId, ?string $search = null): array
+    {
+        $memberships = TeamThreadMember::where('user_id', $userId)->whereNull('left_at')->get()->keyBy('team_thread_id');
+
+        $threads = TeamThread::whereIn('id', $memberships->keys())
+            ->with(['members' => fn ($q) => $q->whereNull('left_at'), 'members.user:id,name', 'lastMessage'])
+            ->orderByRaw('COALESCE(last_message_at, created_at) DESC')
+            ->get();
+
+        $rows = [];
+
+        foreach ($threads as $t) {
+            $other = $t->isGroup() ? null : $t->members->firstWhere(fn ($m) => (int) $m->user_id !== $userId)?->user;
+            $name = $t->isGroup() ? $t->name : ($other?->name ?? 'Pengguna');
+
+            if ($search && ! str_contains(mb_strtolower($name), mb_strtolower($search))) {
+                continue;
+            }
+
+            $rows[] = [
+                'id' => $t->external_id,
+                'thread_pk' => $t->id,
+                'type' => $t->type,
+                'name' => $name,
+                'other_user_id' => $other?->id,
+                'members' => $t->members->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values()->all(),
+                'last_message' => $t->lastMessage ? [
+                    'body' => $t->lastMessage->type === 'call' ? '📞 '.$t->lastMessage->body : $t->lastMessage->body,
+                    'mine' => (int) $t->lastMessage->user_id === $userId,
+                    'at' => $t->lastMessage->created_at?->toIso8601String(),
+                ] : null,
+                'last_at' => ($t->last_message_at ?? $t->created_at)?->toIso8601String(),
+                'unread' => $this->unreadIn($t, $memberships[$t->id], $userId),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Pesan sebuah percakapan. afterId = hanya yang lebih baru; tanpa itu 80 pesan terakhir.
+     * "read" = true bila semua anggota lain sudah membaca pesan itu.
+     */
+    public function messages(TeamThread $thread, int $userId, ?int $afterId = null): array
+    {
+        $this->authorize($thread, $userId);
+
+        $query = TeamMessage::where('team_thread_id', $thread->id)->with('user:id,name');
+
+        $messages = $afterId
+            ? $query->where('id', '>', $afterId)->orderBy('id')->limit(200)->get()
+            : $query->orderByDesc('id')->limit(80)->get()->reverse()->values();
+
+        $others = TeamThreadMember::where('team_thread_id', $thread->id)->whereNull('left_at')->where('user_id', '!=', $userId)->pluck('last_read_message_id');
+        $minRead = $others->isEmpty() ? 0 : (int) $others->min();
+
+        return $messages->map(fn (TeamMessage $m) => [
+            'id' => $m->id,
+            'type' => $m->type,
+            'body' => $m->body,
+            'user_id' => $m->user_id,
+            'user_name' => $m->user?->name,
+            'mine' => (int) $m->user_id === $userId,
+            'read' => (int) $m->user_id === $userId && $m->id <= $minRead,
+            'call_id' => $m->team_call_id,
+            'at' => $m->created_at?->toIso8601String(),
+        ])->all();
+    }
+
+    public function leave(TeamThread $thread, int $userId): void
+    {
+        abort_unless($thread->isGroup(), 422, 'Hanya grup yang bisa ditinggalkan.');
+        $member = $this->authorize($thread, $userId);
+        $member->forceFill(['left_at' => now()])->save();
+
+        $name = $this->userModel()::find($userId)?->name ?? 'Seseorang';
+        $this->system($thread, "{$name} keluar dari grup");
+    }
+
+    /** @param int[] $userIds */
+    public function addMembers(TeamThread $thread, int $byUserId, array $userIds): void
+    {
+        abort_unless($thread->isGroup(), 422, 'Hanya grup yang bisa ditambah anggota.');
+        $this->authorize($thread, $byUserId);
+
+        $valid = $this->userModel()::whereIn('id', $userIds)->where('crm_access', 1)->get(['id', 'name']);
+
+        foreach ($valid as $u) {
+            $m = TeamThreadMember::where('team_thread_id', $thread->id)->where('user_id', $u->id)->first();
+
+            if ($m && ! $m->left_at) {
+                continue;
+            }
+
+            $m ? $m->forceFill(['left_at' => null])->save() : TeamThreadMember::create(['team_thread_id' => $thread->id, 'user_id' => $u->id]);
+            $this->system($thread, "{$u->name} ditambahkan");
+        }
+    }
+}

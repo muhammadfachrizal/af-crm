@@ -866,6 +866,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations/add_whatsapp_channel_to_laravel_crm_chat_tables.php.stub' => $this->getMigrationFileName($filesystem, 'add_whatsapp_channel_to_laravel_crm_chat_tables.php', 135),
                 __DIR__.'/../database/migrations/create_laravel_crm_finance_automation_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_finance_automation_tables.php', 136),
                 __DIR__.'/../database/migrations/create_laravel_crm_commissions_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_commissions_tables.php', 137),
+                __DIR__.'/../database/migrations/create_laravel_crm_team_chat_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_team_chat_tables.php', 138),
                 __DIR__.'/../database/migrations/create_laravel_crm_email_campaign_clicks_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_email_campaign_clicks_table.php', 115),
                 __DIR__.'/../database/migrations/seed_laravel_crm_email_templates.php.stub' => $this->getMigrationFileName($filesystem, 'seed_laravel_crm_email_templates.php', 116),
                 __DIR__.'/../database/migrations/add_subscribed_to_laravel_crm_phones_table.php.stub' => $this->getMigrationFileName($filesystem, 'add_subscribed_to_laravel_crm_phones_table.php', 117),
@@ -959,6 +960,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
         Livewire::component('crm-audit-trail', \VentureDrake\LaravelCrm\Livewire\Audit\AuditTrail::class);
         Livewire::component('crm-audit-log-index', \VentureDrake\LaravelCrm\Livewire\Audit\AuditLogIndex::class);
         Livewire::component('crm-automation-index', \VentureDrake\LaravelCrm\Livewire\Automation\AutomationIndex::class);
+        Livewire::component('crm-team-chat', \VentureDrake\LaravelCrm\Livewire\TeamChat\TeamChatIndex::class);
         Livewire::component('crm-chat-fab', \VentureDrake\LaravelCrm\Livewire\Chat\ChatFab::class);
         Livewire::component('crm-commission-index', \VentureDrake\LaravelCrm\Livewire\Commissions\CommissionIndex::class);
         Livewire::component('crm-approval-index', \VentureDrake\LaravelCrm\Livewire\Approvals\ApprovalIndex::class);

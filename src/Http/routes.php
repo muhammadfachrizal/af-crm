@@ -34,6 +34,20 @@ Route::group(['prefix' => 'attendances', 'middleware' => 'auth.laravel-crm'], fu
         ->middleware(['can:viewAny,VentureDrake\LaravelCrm\Models\Attendance']);
 });
 
+/* Chat tim (halaman) + endpoint JSON bersesi untuk panggilan suara di web (controller sama dengan API mobile) */
+Route::group(['middleware' => 'auth.laravel-crm'], function () {
+    Route::get('team-chat', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@teamChat')->name('laravel-crm.team-chat.index');
+
+    $calls = 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\CallController';
+    Route::get('tc/calls/ice', $calls.'@ice')->name('laravel-crm.tc.calls.ice');
+    Route::get('tc/calls/poll', $calls.'@poll')->name('laravel-crm.tc.calls.poll');
+    Route::post('tc/calls', $calls.'@start')->name('laravel-crm.tc.calls.start');
+    Route::post('tc/calls/{call}/accept', $calls.'@accept')->name('laravel-crm.tc.calls.accept');
+    Route::post('tc/calls/{call}/decline', $calls.'@decline')->name('laravel-crm.tc.calls.decline');
+    Route::post('tc/calls/{call}/end', $calls.'@end')->name('laravel-crm.tc.calls.end');
+    Route::post('tc/calls/{call}/signal', $calls.'@signal')->name('laravel-crm.tc.calls.signal');
+});
+
 /* Piutang, otomasi, audit log, persetujuan */
 Route::group(['middleware' => 'auth.laravel-crm'], function () {
     Route::get('receivables', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@receivables')->name('laravel-crm.receivables.index');

@@ -20,6 +20,11 @@ class FinanceToolsController extends Controller
         return view('laravel-crm::finance.audit-log');
     }
 
+    public function teamChat()
+    {
+        return view('laravel-crm::finance.team-chat');
+    }
+
     public function commissions()
     {
         return view('laravel-crm::finance.commissions');

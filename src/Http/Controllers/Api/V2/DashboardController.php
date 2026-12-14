@@ -126,7 +126,7 @@ class DashboardController extends ApiController
                 'total' => $visitsToday->count(),
                 'completed' => $visitsToday->whereNotNull('checked_in_at')->count(),
             ],
-            'chat' => ['unread' => $chatUnread],
+            'chat' => ['unread' => $chatUnread, 'team_unread' => app(\VentureDrake\LaravelCrm\Services\TeamChatService::class)->unreadTotal((int) $user->id)],
             'approvals' => ['pending' => $approvalsPending],
             'performance' => $performance,
             'receivables' => $receivables,

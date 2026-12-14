@@ -682,7 +682,7 @@
                 {{-- ========================================================= --}}
 
                 @if (
-                    (auth()->user()?->can('view crm chat') ?? false) ||
+                    auth()->check() ||
                     (config('laravel-crm.chat.enabled') ?? false) ||
                     (config('laravel-crm.email-marketing.enabled') ?? false) ||
                     (config('laravel-crm.sms-marketing.enabled') ?? false)
@@ -692,6 +692,14 @@
                         icon="fas.comments"
                         link="###"
                     >
+
+                        <x-mary-menu-item
+                            title="Chat Tim"
+                            icon="fas.user-group"
+                            link="{{ url(route('laravel-crm.team-chat.index')) }}"
+                            badge="{{ app(\VentureDrake\LaravelCrm\Services\TeamChatService::class)->unreadTotal((int) auth()->id()) ?: '' }}"
+                            badge-classes="badge-error text-white"
+                        />
 
                         @haschatenabled
                             @can('view crm chat')
@@ -1097,6 +1105,7 @@
 
     @stack('modals')
     <livewire:crm-chat-fab />
+    @include('laravel-crm::layouts.partials.crm-calls')
 
     @livewireScripts
     @stack('livewire-js')
