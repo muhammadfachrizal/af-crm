@@ -19,6 +19,8 @@
         </x-slot:actions>
     </x-mary-header>
 
+    @include('laravel-crm::layouts.partials.crm-followups')
+
     {{-- KPI STATS ROW 1 --}}
     <div class="grid lg:grid-cols-4 gap-4 mb-6">
         @hasleadsenabled

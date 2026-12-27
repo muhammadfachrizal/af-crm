@@ -120,6 +120,29 @@ class ChatConversationController extends ApiController
         ]]);
     }
 
+    // GET chats/quick-replies
+    public function quickReplies(): JsonResponse
+    {
+        $this->authorize('viewAny', ChatConversation::class);
+
+        return response()->json(['data' => \VentureDrake\LaravelCrm\Models\ChatQuickReply::orderBy('title')->get(['id', 'title', 'body'])]);
+    }
+
+    // GET chats/media/{message}
+    public function media(int $message)
+    {
+        $m = ChatMessage::findOrFail($message);
+        $this->authorize('view', $m->conversation);
+        abort_unless($m->media_path, 404);
+
+        $inline = str_starts_with((string) $m->media_mime, 'image/') && $m->media_mime !== 'image/svg+xml';
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->response($m->media_path, $m->media_name, [
+            'Content-Type' => $m->media_mime ?: 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+        ], $inline ? 'inline' : 'attachment');
+    }
+
     // GET chats/{chat}?after_id=123  (tanpa after_id: 100 pesan terakhir)
     public function show(Request $request, ChatConversation $chat): JsonResponse
     {
@@ -274,6 +297,7 @@ class ChatConversationController extends ApiController
             'created_at' => $m->created_at?->toIso8601String(),
             'status' => $m->delivery_status, // sent | delivered | read | failed (WhatsApp)
             'error' => $m->delivery_error,
+            'media' => $m->media_path ? ['id' => $m->id, 'name' => $m->media_name, 'is_image' => str_starts_with((string) $m->media_mime, 'image/')] : null,
         ];
     }
 }

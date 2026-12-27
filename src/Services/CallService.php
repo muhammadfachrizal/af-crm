@@ -50,7 +50,7 @@ class CallService
             throw new \DomainException('Tidak bisa menelepon diri sendiri.');
         }
 
-        $callee = $this->userModel()::where('id', $calleeId)->where('crm_access', 1)->first();
+        $callee = \VentureDrake\LaravelCrm\Support\TenantUsers::only($this->userModel()::query())->where('id', $calleeId)->where('crm_access', 1)->first();
 
         if (! $callee) {
             throw new \DomainException('Pengguna tidak ditemukan.');

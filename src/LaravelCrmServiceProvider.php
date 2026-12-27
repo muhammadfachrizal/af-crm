@@ -546,6 +546,11 @@ class LaravelCrmServiceProvider extends ServiceProvider
             }
         });
 
+        // --- Multi tenant: user hanya terlihat oleh tenant-nya sendiri ---
+        if (config('laravel-crm.tenancy', true) && ($crmUserClass = config('auth.providers.users.model')) && class_exists($crmUserClass)) {
+            \VentureDrake\LaravelCrm\Support\TenantUsers::register($crmUserClass);
+        }
+
         Paginator::useBootstrap();
 
         if (class_exists('App\Models\User') && ! class_exists('App\User')) {
@@ -895,6 +900,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations/make_name_nullable_on_laravel_crm_monitors_table.php.stub' => $this->getMigrationFileName($filesystem, 'make_name_nullable_on_laravel_crm_monitors_table.php', 132),
                 __DIR__.'/../database/migrations/add_views_count_to_laravel_crm_features_table.php.stub' => $this->getMigrationFileName($filesystem, 'add_views_count_to_laravel_crm_features_table.php', 133),
                 __DIR__.'/../database/migrations/create_laravel_crm_feature_views_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_feature_views_table.php', 134),
+                __DIR__.'/../database/migrations/add_chat_media_and_quick_replies_to_laravel_crm.php.stub' => $this->getMigrationFileName($filesystem, 'add_chat_media_and_quick_replies_to_laravel_crm.php', 140),
             ], 'migrations');
 
             // Publishing the seeders

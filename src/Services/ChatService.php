@@ -399,7 +399,9 @@ class ChatService
     public function agentsOnlineCount(): int
     {
         try {
-            return DB::table('users')
+            $model = config('auth.providers.users.model');
+
+            return \VentureDrake\LaravelCrm\Support\TenantUsers::only($model::query())
                 ->where('crm_access', 1)
                 ->where('last_online_at', '>=', now()->subMinutes(15))
                 ->count();

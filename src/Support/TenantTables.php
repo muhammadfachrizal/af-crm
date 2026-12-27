@@ -68,6 +68,7 @@ class TenantTables
             'team_thread_members',
             'team_messages',
             'team_calls',
+            'chat_quick_replies',
             'labels',
             'leads',
             'lead_sources',

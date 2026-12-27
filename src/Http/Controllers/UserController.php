@@ -131,6 +131,8 @@ class UserController extends Controller
      */
     public function show(User $user)
     {
+        abort_unless(\VentureDrake\LaravelCrm\Support\TenantUsers::sameTenant($user), 404);
+
         return view('laravel-crm::users.show', [
             'user' => $user,
         ]);
@@ -144,6 +146,8 @@ class UserController extends Controller
      */
     public function edit(User $user)
     {
+        abort_unless(\VentureDrake\LaravelCrm\Support\TenantUsers::sameTenant($user), 404);
+
         $teams = Team::orderBy('name', 'ASC')->get();
 
         return view('laravel-crm::users.edit', [
@@ -164,6 +168,8 @@ class UserController extends Controller
      */
     public function update(UpdateUserRequest $request, User $user)
     {
+        abort_unless(\VentureDrake\LaravelCrm\Support\TenantUsers::sameTenant($user), 404);
+
         $user->forceFill([
             'name' => $request->name,
             'email' => $request->email,
@@ -339,6 +345,8 @@ class UserController extends Controller
      */
     public function destroy(User $user)
     {
+        abort_unless(\VentureDrake\LaravelCrm\Support\TenantUsers::sameTenant($user), 404);
+
         $user->delete();
 
         flash()->success(ucfirst(trans('laravel-crm::lang.user_deleted')));

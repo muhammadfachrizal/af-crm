@@ -91,7 +91,7 @@ class UserImport extends Component
                 continue;
             }
 
-            if (User::where('email', $row['email'])->exists()) {
+            if (User::withoutGlobalScope(\VentureDrake\LaravelCrm\Support\TenantUsers::SCOPE)->where('email', $row['email'])->exists()) {
                 $this->skippedCount++;
 
                 continue;

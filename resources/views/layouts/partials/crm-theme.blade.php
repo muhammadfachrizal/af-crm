@@ -13,7 +13,7 @@
         --color-base-content: #1f2024;
         --color-primary: #28282b;
         --color-primary-content: #ffffff;
-        --color-secondary: #05b3a9;
+        --color-secondary: #0f766e;
         --color-secondary-content: #ffffff;
         --color-accent: #6366f1;
         --color-accent-content: #ffffff;
@@ -106,9 +106,9 @@
     .crm-sidebar .menu :where(a, summary, button) { color: #d9d9de; border-radius: .6rem; }
     .crm-sidebar .menu :where(a, summary, button):hover { background: rgb(255 255 255 / .07); color: #fff; }
     .crm-sidebar .menu :where(.menu-active, a.active, .active > a, [aria-current="page"]) {
-        background: rgb(5 179 169 / .2) !important;
+        background: rgb(15 118 110 / .35) !important;
         color: #fff !important;
-        box-shadow: inset 3px 0 0 #05b3a9;
+        box-shadow: inset 3px 0 0 #0f766e;
     }
     .crm-sidebar .menu-title { color: #8e8e96; }
     .crm-sidebar input, .crm-sidebar .input {

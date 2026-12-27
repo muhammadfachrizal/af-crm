@@ -39,6 +39,7 @@ Route::group(['middleware' => 'auth.laravel-crm'], function () {
     Route::get('team-chat', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@teamChat')->name('laravel-crm.team-chat.index');
 
     Route::get('tc/team-chat/messages/{message}/file', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\TeamChatController@file')->name('laravel-crm.tc.team-chat.file');
+    Route::get('tc/chat/media/{message}', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\ChatConversationController@media')->name('laravel-crm.tc.chat.media');
     Route::post('tc/realtime/auth', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\RealtimeController@authRaw')->name('laravel-crm.tc.realtime.auth');
 
     $calls = 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\CallController';

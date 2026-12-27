@@ -89,7 +89,7 @@ class TeamChatController extends ApiController
     public function show(Request $request, TeamThread $thread): JsonResponse
     {
         $uid = $request->user()->id;
-        $messages = $this->chat->messages($thread, $uid, $request->filled('after_id') ? (int) $request->input('after_id') : null);
+        $messages = $this->chat->messages($thread, $uid, $request->filled('after_id') ? (int) $request->input('after_id') : null, $request->filled('before_id') ? (int) $request->input('before_id') : null);
 
         return response()->json(['data' => ['thread' => $this->row($thread, $uid), 'messages' => $messages]]);
     }

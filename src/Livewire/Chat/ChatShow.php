@@ -7,6 +7,7 @@ use Livewire\Component;
 use Mary\Traits\Toast;
 use Ramsey\Uuid\Uuid;
 use VentureDrake\LaravelCrm\Models\ChatConversation;
+use VentureDrake\LaravelCrm\Models\ChatQuickReply;
 use VentureDrake\LaravelCrm\Models\Lead;
 use VentureDrake\LaravelCrm\Models\Person;
 use VentureDrake\LaravelCrm\Services\ChatService;
@@ -20,6 +21,10 @@ class ChatShow extends Component
     public string $body = '';
 
     public int $pageViewPage = 1;
+
+    public string $quickTitle = '';
+
+    public string $quickBody = '';
 
     private const PAGE_VIEW_PER_PAGE = 10;
 
@@ -56,6 +61,28 @@ class ChatShow extends Component
 
         $this->body = '';
         $this->success(ucfirst(trans('laravel-crm::lang.message_sent')));
+    }
+
+    public function useQuickReply(int $id): void
+    {
+        if ($reply = ChatQuickReply::find($id)) {
+            $this->body = trim($this->body."\n".$reply->body);
+        }
+    }
+
+    public function saveQuickReply(): void
+    {
+        $this->authorize('reply', $this->conversation);
+        $this->validate(['quickTitle' => 'required|string|max:80', 'quickBody' => 'required|string|max:2000']);
+
+        ChatQuickReply::create(['title' => $this->quickTitle, 'body' => $this->quickBody, 'user_created_id' => auth()->id()]);
+        $this->reset('quickTitle', 'quickBody');
+    }
+
+    public function deleteQuickReply(int $id): void
+    {
+        $this->authorize('reply', $this->conversation);
+        ChatQuickReply::find($id)?->delete();
     }
 
     public function close(): void
@@ -124,6 +151,7 @@ class ChatShow extends Component
         return view('laravel-crm::livewire.chat.chat-show', [
             'messages' => $this->conversation->messages()->get(),
             'pageViews' => $pageViews,
+            'quickReplies' => Schema::hasTable((new ChatQuickReply)->getTable()) ? ChatQuickReply::orderBy('title')->get() : null,
             'pageViewPage' => $this->pageViewPage,
             'pageViewTotal' => $totalPages,
             'unreadCount' => $this->conversation->unreadForAgents(),

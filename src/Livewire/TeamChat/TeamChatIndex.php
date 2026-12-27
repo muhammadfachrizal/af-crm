@@ -20,6 +20,8 @@ class TeamChatIndex extends Component
 
     public string $body = '';
 
+    public int $limit = 80;
+
     public string $search = '';
 
     // --- percakapan baru ---
@@ -44,6 +46,7 @@ class TeamChatIndex extends Component
     {
         $this->threadId = $id;
         $this->body = '';
+        $this->limit = 80;
 
         if ($id) {
             $this->markRead();
@@ -64,6 +67,20 @@ class TeamChatIndex extends Component
                 $this->threadId = null;
             }
         }
+    }
+
+    public function loadOlder(): void
+    {
+        $this->limit += 80;
+    }
+
+    public function addMembers(): void
+    {
+        if (($t = $this->thread()) && $this->selected) {
+            app(TeamChatService::class)->addMembers($t, (int) auth()->id(), array_map('intval', $this->selected));
+        }
+
+        $this->showNew = false;
     }
 
     public function send(): void
@@ -186,7 +203,7 @@ class TeamChatIndex extends Component
 
         if ($current) {
             $thread = $this->thread();
-            $messages = $service->messages($thread, $me);
+            $messages = $service->messages($thread, $me, null, null, $this->limit);
             $this->markRead();
         }
 

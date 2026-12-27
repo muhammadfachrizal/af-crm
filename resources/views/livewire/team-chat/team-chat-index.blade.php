@@ -59,6 +59,7 @@
                             <x-mary-icon name="o-phone" class="w-5 h-5" />
                         </button>
                     @else
+                        <button type="button" class="btn btn-ghost btn-sm" wire:click="openNew('add')">Tambah anggota</button>
                         <button type="button" class="btn btn-ghost btn-sm" wire:click="leave" wire:confirm="Keluar dari grup ini?">Keluar</button>
                     @endif
                 </div>
@@ -66,6 +67,9 @@
                 <div id="team-chat-scroll" class="flex-1 overflow-y-auto p-4 grid gap-2 content-start bg-base-200/40"
                      x-data x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight })"
                      x-effect="$nextTick(() => { if ($el.scrollHeight - $el.scrollTop - $el.clientHeight < 160) $el.scrollTop = $el.scrollHeight })">
+                    @if(count($messages) >= $limit)
+                        <button type="button" class="btn btn-ghost btn-xs justify-self-center" wire:click="loadOlder">Muat pesan sebelumnya</button>
+                    @endif
                     @forelse($messages as $m)
                         @if($m['type'] === 'system' || $m['type'] === 'call')
                             <div class="text-center text-xs opacity-70 my-1" wire:key="m-{{ $m['id'] }}">
@@ -123,8 +127,8 @@
     </div>
 
     {{-- ============ PERCAKAPAN BARU ============ --}}
-    <x-mary-drawer wire:model="showNew" title="Percakapan baru" separator with-close-button close-on-escape class="w-11/12 lg:w-1/3" right>
-        <div class="flex gap-2 mb-3">
+    <x-mary-drawer wire:model="showNew" :title="$newMode === 'add' ? 'Tambah anggota' : 'Percakapan baru'" separator with-close-button close-on-escape class="w-11/12 lg:w-1/3" right>
+        <div class="flex gap-2 mb-3 {{ $newMode === 'add' ? 'hidden' : '' }}">
             <button type="button" wire:click="openNew('direct')" class="btn btn-sm {{ $newMode === 'direct' ? 'btn-primary text-white' : 'btn-ghost border border-base-300' }}">Chat langsung</button>
             <button type="button" wire:click="openNew('group')" class="btn btn-sm {{ $newMode === 'group' ? 'btn-primary text-white' : 'btn-ghost border border-base-300' }}">Grup baru</button>
         </div>
@@ -133,7 +137,7 @@
         @endif
         <x-mary-input placeholder="Cari nama..." wire:model.live.debounce.250ms="userSearch" icon="o-magnifying-glass" clearable class="mb-3" />
         <div class="grid gap-1">
-            @foreach($people as $u)
+            @foreach($newMode === 'add' && $current ? $people->whereNotIn('id', collect($current['members'])->pluck('id')) : $people as $u)
                 @if($newMode === 'direct')
                     <button type="button" wire:click="startDirect({{ $u->id }})" wire:key="p-{{ $u->id }}" class="flex items-center gap-3 p-2 rounded-lg hover:bg-base-200 text-left">
                         <div class="w-9 h-9 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold">{{ mb_strtoupper(mb_substr($u->name, 0, 1)) }}</div>
@@ -149,7 +153,12 @@
             @endforeach
             @if($people->isEmpty())<div class="text-sm opacity-60 p-2">Tidak ada pengguna.</div>@endif
         </div>
-        @if($newMode === 'group')
+        @if($newMode === 'add')
+            <x-slot:actions>
+                <x-mary-button label="Batal" @click="$wire.showNew = false" />
+                <x-mary-button label="Tambahkan" class="btn-primary text-white" wire:click="addMembers" spinner="addMembers" />
+            </x-slot:actions>
+        @elseif($newMode === 'group')
             @error('selected') <div class="text-error text-xs mt-2">{{ $message }}</div> @enderror
             @error('groupName') <div class="text-error text-xs mt-2">{{ $message }}</div> @enderror
             <x-slot:actions>

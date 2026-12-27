@@ -18,6 +18,15 @@ class OwnerInCurrentTeam implements ValidationRule
             return;
         }
 
+        $model = config('auth.providers.users.model');
+        $target = $model::withoutGlobalScope(\VentureDrake\LaravelCrm\Support\TenantUsers::SCOPE)->find($value);
+
+        if ($target && ! \VentureDrake\LaravelCrm\Support\TenantUsers::sameTenant($target)) {
+            $fail('User yang dipilih tidak ditemukan.');
+
+            return;
+        }
+
         if (! config('laravel-crm.teams')) {
             return;
         }

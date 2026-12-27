@@ -24,12 +24,12 @@ class TeamChatService
     /** Pengguna yang bisa diajak chat (punya akses CRM), selain diri sendiri. */
     public function directory(int $exceptUserId)
     {
-        return $this->userModel()::where('crm_access', 1)->where('id', '!=', $exceptUserId)->orderBy('name')->get(['id', 'name', 'email']);
+        return \VentureDrake\LaravelCrm\Support\TenantUsers::only($this->userModel()::query())->where('crm_access', 1)->where('id', '!=', $exceptUserId)->orderBy('name')->get(['id', 'name', 'email']);
     }
 
     public function directThread(int $userId, int $otherId): TeamThread
     {
-        if ($userId === $otherId || ! $this->userModel()::where('id', $otherId)->where('crm_access', 1)->exists()) {
+        if ($userId === $otherId || ! \VentureDrake\LaravelCrm\Support\TenantUsers::only($this->userModel()::query())->where('id', $otherId)->where('crm_access', 1)->exists()) {
             throw new \DomainException('Pengguna tidak ditemukan.');
         }
 
@@ -60,7 +60,7 @@ class TeamChatService
     public function createGroup(int $creatorId, string $name, array $userIds): TeamThread
     {
         $ids = collect($userIds)->map(fn ($i) => (int) $i)->push($creatorId)->unique()->values();
-        $valid = $this->userModel()::whereIn('id', $ids)->where('crm_access', 1)->pluck('id');
+        $valid = \VentureDrake\LaravelCrm\Support\TenantUsers::only($this->userModel()::query())->whereIn('id', $ids)->where('crm_access', 1)->pluck('id')->push($creatorId)->unique()->values();
 
         if ($valid->count() < 3) {
             throw new \DomainException('Grup butuh minimal 3 anggota (termasuk kamu). Untuk 2 orang pakai chat langsung.');
@@ -229,14 +229,17 @@ class TeamChatService
     public function unreadTotal(int $userId): int
     {
         try {
-            $total = 0;
+            $messages = (new TeamMessage)->getTable();
+            $members = (new TeamThreadMember)->getTable();
 
-            foreach (TeamThreadMember::where('user_id', $userId)->whereNull('left_at')->get() as $m) {
-                $total += (int) TeamMessage::where('team_thread_id', $m->team_thread_id)
-                    ->where('id', '>', $m->last_read_message_id)->whereNotNull('user_id')->where('user_id', '!=', $userId)->count();
-            }
-
-            return $total;
+            return (int) TeamMessage::query()
+                ->join($members, $members.'.team_thread_id', '=', $messages.'.team_thread_id')
+                ->where($members.'.user_id', $userId)
+                ->whereNull($members.'.left_at')
+                ->whereColumn($messages.'.id', '>', DB::raw('COALESCE('.DB::getTablePrefix().$members.'.last_read_message_id, 0)'))
+                ->whereNotNull($messages.'.user_id')
+                ->where($messages.'.user_id', '!=', $userId)
+                ->count();
         } catch (\Throwable $e) {
             return 0;
         }
@@ -288,7 +291,7 @@ class TeamChatService
      * Pesan sebuah percakapan. afterId = hanya yang lebih baru; tanpa itu 80 pesan terakhir.
      * "read" = true bila semua anggota lain sudah membaca pesan itu.
      */
-    public function messages(TeamThread $thread, int $userId, ?int $afterId = null): array
+    public function messages(TeamThread $thread, int $userId, ?int $afterId = null, ?int $beforeId = null, int $limit = 80): array
     {
         $this->authorize($thread, $userId);
 
@@ -296,7 +299,7 @@ class TeamChatService
 
         $messages = $afterId
             ? $query->where('id', '>', $afterId)->orderBy('id')->limit(200)->get()
-            : $query->orderByDesc('id')->limit(80)->get()->reverse()->values();
+            : $query->when($beforeId, fn ($q) => $q->where('id', '<', $beforeId))->orderByDesc('id')->limit($limit)->get()->reverse()->values();
 
         $others = TeamThreadMember::where('team_thread_id', $thread->id)->whereNull('left_at')->where('user_id', '!=', $userId)->pluck('last_read_message_id');
         $minRead = $others->isEmpty() ? 0 : (int) $others->min();
@@ -337,7 +340,7 @@ class TeamChatService
         abort_unless($thread->isGroup(), 422, 'Hanya grup yang bisa ditambah anggota.');
         $this->authorize($thread, $byUserId);
 
-        $valid = $this->userModel()::whereIn('id', $userIds)->where('crm_access', 1)->get(['id', 'name']);
+        $valid = \VentureDrake\LaravelCrm\Support\TenantUsers::only($this->userModel()::query())->whereIn('id', $userIds)->where('crm_access', 1)->get(['id', 'name']);
 
         foreach ($valid as $u) {
             $m = TeamThreadMember::where('team_thread_id', $thread->id)->where('user_id', $u->id)->first();

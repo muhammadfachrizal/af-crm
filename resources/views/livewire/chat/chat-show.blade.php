@@ -84,6 +84,14 @@
                         <div class="flex {{ $m->isFromAgent() ? 'justify-end' : 'justify-start' }}">
                             <div class="max-w-[70%] rounded-2xl px-4 py-2 {{ $m->isFromAgent() ? 'bg-primary text-white' : 'bg-base-200' }}">
                                 <div class="text-xs opacity-70 mb-1">{{ $m->senderName() }} • {{ $m->created_at->diffForHumans() }}</div>
+                                @if($m->media_path)
+                                    @php($mediaUrl = url(route('laravel-crm.tc.chat.media', $m->id)))
+                                    @if(str_starts_with((string) $m->media_mime, 'image/'))
+                                        <a href="{{ $mediaUrl }}" target="_blank"><img src="{{ $mediaUrl }}" alt="{{ $m->media_name }}" loading="lazy" class="rounded-lg max-h-64 mb-1"></a>
+                                    @else
+                                        <a href="{{ $mediaUrl }}" class="block underline mb-1">{{ $m->media_name }}</a>
+                                    @endif
+                                @endif
                                 <div class="whitespace-pre-wrap break-words">{{ $m->body }}</div>
                             </div>
                         </div>
@@ -95,6 +103,26 @@
 
             @can('reply', $conversation)
                 @if($conversation->status !== 'closed')
+                    @if($quickReplies !== null)
+                        <details class="mt-3 border border-base-300 rounded-lg p-2">
+                            <summary class="cursor-pointer text-sm font-medium">Balasan cepat ({{ $quickReplies->count() }})</summary>
+                            <div class="flex flex-wrap gap-2 mt-2">
+                                @foreach($quickReplies as $q)
+                                    <span class="join" wire:key="qr-{{ $q->id }}">
+                                        <button type="button" class="btn btn-xs join-item" wire:click="useQuickReply({{ $q->id }})" title="{{ $q->body }}">{{ $q->title }}</button>
+                                        <button type="button" class="btn btn-xs btn-ghost join-item" wire:click="deleteQuickReply({{ $q->id }})" wire:confirm="Hapus balasan cepat ini?">&times;</button>
+                                    </span>
+                                @endforeach
+                            </div>
+                            <div class="grid gap-2 mt-3">
+                                <input type="text" wire:model="quickTitle" class="input input-sm w-full" placeholder="Judul, mis. Salam pembuka">
+                                <textarea wire:model="quickBody" class="textarea textarea-sm w-full" rows="2" placeholder="Isi balasan"></textarea>
+                                @error('quickTitle') <div class="text-error text-xs">{{ $message }}</div> @enderror
+                                @error('quickBody') <div class="text-error text-xs">{{ $message }}</div> @enderror
+                                <button type="button" class="btn btn-sm justify-self-end" wire:click="saveQuickReply">Simpan balasan</button>
+                            </div>
+                        </details>
+                    @endif
                     <form wire:submit="send" class="flex flex-col gap-2 mt-3">
                         <x-mary-textarea wire:model="body" placeholder="{{ ucfirst(__('laravel-crm::lang.type_a_message')) }}..." rows="3" class="w-full" />
                         <div class="flex justify-end">

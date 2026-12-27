@@ -232,6 +232,8 @@ Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team', 'laravel-c
     Route::get('chats', [ChatConversationController::class, 'index'])->name('laravel-crm.api.v2.chats.index');
     Route::post('chats/start', [ChatConversationController::class, 'start'])->name('laravel-crm.api.v2.chats.start');
     Route::get('chats/unread-count', [ChatConversationController::class, 'unreadCount'])->name('laravel-crm.api.v2.chats.unread-count');
+    Route::get('chats/quick-replies', [ChatConversationController::class, 'quickReplies'])->name('laravel-crm.api.v2.chats.quick-replies');
+    Route::get('chats/media/{message}', [ChatConversationController::class, 'media'])->name('laravel-crm.api.v2.chats.media');
     Route::get('chats/{chat:external_id}', [ChatConversationController::class, 'show'])->name('laravel-crm.api.v2.chats.show');
     Route::post('chats/{chat:external_id}/messages', [ChatConversationController::class, 'reply'])->name('laravel-crm.api.v2.chats.reply');
     Route::post('chats/{chat:external_id}/read', [ChatConversationController::class, 'read'])->name('laravel-crm.api.v2.chats.read');

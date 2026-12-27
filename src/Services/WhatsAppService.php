@@ -220,11 +220,53 @@ class WhatsAppService
 
         $message = $service->sendVisitorMessage($conversation, $this->bodyOf($incoming));
         $message->forceFill(['wa_message_id' => $waMessageId])->saveQuietly();
+        $this->storeMedia($widget, $message, $incoming);
 
         try {
             $service->notifyAgentsNewMessage($conversation, $message);
         } catch (\Throwable $e) {
             Log::warning('[laravel-crm] Chat push failed: '.$e->getMessage());
+        }
+    }
+
+    /** Unduh gambar/dokumen/suara/video dari Meta ke disk privat. Gagal = pesan tetap tersimpan sebagai teks. */
+    protected function storeMedia(ChatWidget $widget, ChatMessage $message, array $incoming): void
+    {
+        $type = $incoming['type'] ?? null;
+        $mediaId = $incoming[$type]['id'] ?? null;
+        $token = $widget->setting('access_token');
+
+        if (! in_array($type, ['image', 'document', 'audio', 'video', 'sticker'], true) || ! $mediaId || ! $token) {
+            return;
+        }
+
+        try {
+            if (! \Illuminate\Support\Facades\Schema::hasColumn($message->getTable(), 'media_path')) {
+                return;
+            }
+
+            $version = $widget->setting('graph_version', self::DEFAULT_GRAPH_VERSION);
+            $meta = Http::withToken($token)->timeout(10)->get("https://graph.facebook.com/{$version}/{$mediaId}")->throw()->json();
+
+            if (empty($meta['url']) || (int) ($meta['file_size'] ?? 0) > 16 * 1024 * 1024) {
+                return;
+            }
+
+            $content = Http::withToken($token)->timeout(20)->get($meta['url'])->throw()->body();
+            $mime = strtok((string) ($meta['mime_type'] ?? 'application/octet-stream'), ';');
+            $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'application/pdf' => 'pdf',
+                'audio/ogg' => 'ogg', 'audio/mpeg' => 'mp3', 'video/mp4' => 'mp4'][$mime] ?? 'bin';
+            $path = 'crm/wa-media/'.$message->chat_conversation_id.'/'.Str::uuid().'.'.$ext;
+
+            \Illuminate\Support\Facades\Storage::disk('local')->put($path, $content);
+
+            $message->forceFill([
+                'media_path' => $path,
+                'media_mime' => $mime,
+                'media_name' => Str::limit(basename((string) ($incoming[$type]['filename'] ?? $type.'.'.$ext)), 250, ''),
+            ])->saveQuietly();
+        } catch (\Throwable $e) {
+            Log::warning('[laravel-crm] WhatsApp media download failed: '.$e->getMessage());
         }
     }
 
