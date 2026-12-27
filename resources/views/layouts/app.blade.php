@@ -23,10 +23,8 @@
         <!-- Styles -->
         @livewireStyles
         @include('laravel-crm::layouts.partials.crm-theme')
-        <link rel="icon" type="image/png" href="{{ asset('images/pintrax-icon.png') }}">
-        <link rel="apple-touch-icon" href="{{ asset('images/pintrax-icon.png') }}">
 
-        {{-- @include('laravel-crm::layouts.partials.favicon') --}}
+        @include('laravel-crm::layouts.partials.favicon')
         <link
             rel="stylesheet"
             href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -49,13 +47,13 @@
                 href="{{ url(route('laravel-crm.dashboard')) }}"
             >
                 <img
-                    src="{{ asset('images/company-logo.png') }}"
+                    src="{{ asset('vendor/laravel-crm/img/laravel-crm-logo.png') }}"
                     width="215"
                     class="block dark:hidden"
                 />
 
                 <img
-                    src="{{ asset('images/company-logo-dark.png') }}"
+                    src="{{ asset('vendor/laravel-crm/img/laravel-crm-dark-logo.png') }}"
                     width="215"
                     class="hidden dark:inline"
                 />
@@ -1104,7 +1102,27 @@
     <x-mary-toast />
 
     @stack('modals')
+    <script>
+        document.addEventListener('livewire:init', function () {
+            if (!window.Livewire || !Livewire.hook) return;
+            Livewire.hook('request', function (ctx) {
+                ctx.fail(function (f) {
+                    if (f.status === 401 || f.status === 419) { f.preventDefault(); window.location.reload(); return; }
+                    if (f.status === 403) {
+                        f.preventDefault();
+                        var d = document.createElement('div');
+                        d.className = 'alert alert-warning shadow-lg';
+                        d.style.cssText = 'position:fixed;left:50%;bottom:1.25rem;transform:translateX(-50%);z-index:70;max-width:90vw';
+                        d.textContent = 'Aksi tidak diizinkan (atau sesi berubah). Muat ulang halaman bila perlu.';
+                        document.body.appendChild(d);
+                        setTimeout(function () { d.remove(); }, 5000);
+                    }
+                });
+            });
+        });
+    </script>
     <livewire:crm-chat-fab />
+    @include('laravel-crm::layouts.partials.crm-realtime')
     @include('laravel-crm::layouts.partials.crm-calls')
 
     @livewireScripts

@@ -608,6 +608,13 @@ class LaravelCrmServiceProvider extends ServiceProvider
         Visit::observe(VisitObserver::class);
         Lead::observe(LeadObserver::class);
 
+        // Channel realtime privat per pengguna (WebSocket): hanya pemiliknya yang boleh berlangganan
+        try {
+            \Illuminate\Support\Facades\Broadcast::channel('crm.user.{id}', fn ($user, $id) => (int) $user->id === (int) $id);
+        } catch (\Throwable $e) {
+            // broadcasting belum dikonfigurasi: abaikan
+        }
+
         // Audit trail (siapa mengubah apa) + otomasi saat lead/deal dibuat
         foreach ([
             \VentureDrake\LaravelCrm\Models\Lead::class,
@@ -867,6 +874,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations/create_laravel_crm_finance_automation_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_finance_automation_tables.php', 136),
                 __DIR__.'/../database/migrations/create_laravel_crm_commissions_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_commissions_tables.php', 137),
                 __DIR__.'/../database/migrations/create_laravel_crm_team_chat_tables.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_team_chat_tables.php', 138),
+                __DIR__.'/../database/migrations/add_attachments_to_laravel_crm_team_messages_table.php.stub' => $this->getMigrationFileName($filesystem, 'add_attachments_to_laravel_crm_team_messages_table.php', 139),
                 __DIR__.'/../database/migrations/create_laravel_crm_email_campaign_clicks_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_email_campaign_clicks_table.php', 115),
                 __DIR__.'/../database/migrations/seed_laravel_crm_email_templates.php.stub' => $this->getMigrationFileName($filesystem, 'seed_laravel_crm_email_templates.php', 116),
                 __DIR__.'/../database/migrations/add_subscribed_to_laravel_crm_phones_table.php.stub' => $this->getMigrationFileName($filesystem, 'add_subscribed_to_laravel_crm_phones_table.php', 117),

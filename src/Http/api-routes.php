@@ -10,6 +10,7 @@ use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\TeamChatController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\CommissionController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\InvoicePaymentController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\ReceivableController;
+use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\RealtimeController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\DealController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\IndustryController;
 use VentureDrake\LaravelCrm\Http\Controllers\Api\V2\InvoiceController;
@@ -190,6 +191,10 @@ Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team', 'laravel-c
     Route::delete('invoices/{invoice:external_id}/payments/{payment:external_id}', [InvoicePaymentController::class, 'destroy'])->name('laravel-crm.api.v2.invoices.payments.destroy');
     Route::get('receivables', [ReceivableController::class, 'index'])->name('laravel-crm.api.v2.receivables.index');
 
+    // --- Realtime (WebSocket) ---
+    Route::get('realtime/config', [RealtimeController::class, 'config'])->name('laravel-crm.api.v2.realtime.config');
+    Route::post('realtime/auth', [RealtimeController::class, 'auth'])->name('laravel-crm.api.v2.realtime.auth');
+
     // --- Chat antar pengguna & panggilan suara ---
     Route::get('team-chat/users', [TeamChatController::class, 'users'])->name('laravel-crm.api.v2.team-chat.users');
     Route::get('team-chat/threads', [TeamChatController::class, 'index'])->name('laravel-crm.api.v2.team-chat.index');
@@ -198,6 +203,8 @@ Route::middleware(['auth:sanctum', 'crm-api', 'laravel-crm.api.team', 'laravel-c
     Route::post('team-chat/groups', [TeamChatController::class, 'group'])->name('laravel-crm.api.v2.team-chat.group');
     Route::get('team-chat/threads/{thread:external_id}', [TeamChatController::class, 'show'])->name('laravel-crm.api.v2.team-chat.show');
     Route::post('team-chat/threads/{thread:external_id}/messages', [TeamChatController::class, 'send'])->name('laravel-crm.api.v2.team-chat.send');
+    Route::post('team-chat/threads/{thread:external_id}/attachments', [TeamChatController::class, 'attach'])->name('laravel-crm.api.v2.team-chat.attach');
+    Route::get('team-chat/messages/{message:external_id}/file', [TeamChatController::class, 'file'])->name('laravel-crm.api.v2.team-chat.file');
     Route::post('team-chat/threads/{thread:external_id}/read', [TeamChatController::class, 'read'])->name('laravel-crm.api.v2.team-chat.read');
     Route::post('team-chat/threads/{thread:external_id}/leave', [TeamChatController::class, 'leave'])->name('laravel-crm.api.v2.team-chat.leave');
     Route::post('team-chat/threads/{thread:external_id}/members', [TeamChatController::class, 'addMembers'])->name('laravel-crm.api.v2.team-chat.members');

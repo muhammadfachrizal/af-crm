@@ -164,9 +164,13 @@
                             </div>
                         </div>
                         <div class="flex flex-wrap gap-1">
-                            <x-mary-button label="Login sebagai" icon="o-arrow-right-end-on-rectangle" class="btn-sm btn-primary text-white"
-                                           wire:click="impersonate({{ $u->id }})"
-                                           wire:confirm="Login sebagai {{ $u->name }}? Semua tindakan tercatat di audit log." spinner />
+                            <form method="POST" action="{{ url(route('laravel-crm.tenants.impersonate.start', $u->id)) }}"
+                                  onsubmit="return confirm(@js('Login sebagai '.$u->name.'? Semua tindakan tercatat di audit log.'))">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-primary text-white">Login sebagai</button>
+                            </form>
+                            <x-mary-button icon="o-lock-closed" class="btn-sm btn-ghost" tooltip="Atur password sendiri"
+                                           x-on:click="let p = prompt(@js('Password baru untuk '.$u->name.' (minimal 8 karakter):')); if (p) $wire.setPassword({{ $u->id }}, p)" />
                             <x-mary-button icon="o-key" class="btn-sm btn-ghost" tooltip="Reset password"
                                            wire:click="resetPassword({{ $u->id }})" wire:confirm="Buat password baru untuk user ini?" />
                             <x-mary-button :icon="$u->crm_access ? 'o-no-symbol' : 'o-check-circle'" class="btn-sm btn-ghost"

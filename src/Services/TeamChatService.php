@@ -3,12 +3,15 @@
 namespace VentureDrake\LaravelCrm\Services;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use VentureDrake\LaravelCrm\Models\TeamMessage;
 use VentureDrake\LaravelCrm\Models\TeamThread;
 use VentureDrake\LaravelCrm\Models\TeamThreadMember;
 use VentureDrake\LaravelCrm\Support\Notifier;
+use VentureDrake\LaravelCrm\Support\Realtime;
 
 /** Chat antar pengguna: percakapan langsung dan grup. */
 class TeamChatService
@@ -125,6 +128,43 @@ class TeamChatService
         return $message;
     }
 
+    public function disk(): string
+    {
+        return (string) config('laravel-crm.team_chat.disk', config('filesystems.default', 'local'));
+    }
+
+    /** Kirim gambar / dokumen (maks. 10 MB, tipe dibatasi di controller). Disimpan di disk privat dan disajikan lewat controller yang mengecek keanggotaan. */
+    public function sendAttachment(TeamThread $thread, int $userId, UploadedFile $file, ?string $caption = null): TeamMessage
+    {
+        $this->authorize($thread, $userId);
+
+        $path = Storage::disk($this->disk())->putFile('crm/team-chat/'.$thread->id, $file);
+
+        $message = TeamMessage::create([
+            'external_id' => (string) Str::uuid(),
+            'team_thread_id' => $thread->id,
+            'user_id' => $userId,
+            'type' => 'text',
+            'body' => trim((string) $caption),
+            'attachment_path' => $path,
+            'attachment_name' => mb_substr($file->getClientOriginalName(), 0, 250),
+            'attachment_mime' => $file->getMimeType() ?: $file->getClientMimeType(),
+            'attachment_size' => $file->getSize(),
+        ]);
+
+        $thread->forceFill(['last_message_at' => now()])->saveQuietly();
+        TeamThreadMember::where('team_thread_id', $thread->id)->where('user_id', $userId)->update(['last_read_message_id' => $message->id]);
+
+        $this->notifyOthers($thread, $userId, '📎 '.$message->attachment_name.($message->body !== '' ? ' · '.$message->body : ''));
+
+        return $message;
+    }
+
+    public static function isImageMime(?string $mime): bool
+    {
+        return in_array($mime, ['image/jpeg', 'image/png', 'image/gif', 'image/webp'], true);
+    }
+
     public function system(TeamThread $thread, string $body, ?int $callId = null, ?int $userId = null): TeamMessage
     {
         $message = TeamMessage::create([
@@ -145,6 +185,8 @@ class TeamChatService
     {
         $sender = $this->userModel()::find($senderId);
         $ids = TeamThreadMember::where('team_thread_id', $thread->id)->whereNull('left_at')->where('user_id', '!=', $senderId)->pluck('user_id')->all();
+
+        Realtime::ping($ids, 'chat', ['thread' => (string) $thread->external_id]);
 
         foreach ($ids as $id) {
             // jangan membanjiri push: satu per 6 detik per penerima per percakapan
@@ -169,6 +211,9 @@ class TeamChatService
 
         if ($last > $member->last_read_message_id) {
             $member->forceFill(['last_read_message_id' => $last])->save();
+
+            // pengirim melihat centang dibaca (✓✓) langsung
+            Realtime::ping(TeamThreadMember::where('team_thread_id', $thread->id)->whereNull('left_at')->where('user_id', '!=', $userId)->pluck('user_id')->all(), 'chat', ['thread' => (string) $thread->external_id]);
         }
     }
 
@@ -227,7 +272,7 @@ class TeamChatService
                 'other_user_id' => $other?->id,
                 'members' => $t->members->map(fn ($m) => ['id' => $m->user_id, 'name' => $m->user?->name])->values()->all(),
                 'last_message' => $t->lastMessage ? [
-                    'body' => $t->lastMessage->type === 'call' ? '📞 '.$t->lastMessage->body : $t->lastMessage->body,
+                    'body' => $t->lastMessage->type === 'call' ? '📞 '.$t->lastMessage->body : ($t->lastMessage->attachment_path ? '📎 '.($t->lastMessage->body !== '' ? $t->lastMessage->body : $t->lastMessage->attachment_name) : $t->lastMessage->body),
                     'mine' => (int) $t->lastMessage->user_id === $userId,
                     'at' => $t->lastMessage->created_at?->toIso8601String(),
                 ] : null,
@@ -265,6 +310,13 @@ class TeamChatService
             'mine' => (int) $m->user_id === $userId,
             'read' => (int) $m->user_id === $userId && $m->id <= $minRead,
             'call_id' => $m->team_call_id,
+            'attachment' => $m->attachment_path ? [
+                'id' => $m->external_id,
+                'name' => $m->attachment_name,
+                'mime' => $m->attachment_mime,
+                'size' => (int) $m->attachment_size,
+                'is_image' => static::isImageMime($m->attachment_mime),
+            ] : null,
             'at' => $m->created_at?->toIso8601String(),
         ])->all();
     }

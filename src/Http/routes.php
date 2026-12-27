@@ -38,6 +38,9 @@ Route::group(['prefix' => 'attendances', 'middleware' => 'auth.laravel-crm'], fu
 Route::group(['middleware' => 'auth.laravel-crm'], function () {
     Route::get('team-chat', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@teamChat')->name('laravel-crm.team-chat.index');
 
+    Route::get('tc/team-chat/messages/{message}/file', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\TeamChatController@file')->name('laravel-crm.tc.team-chat.file');
+    Route::post('tc/realtime/auth', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\RealtimeController@authRaw')->name('laravel-crm.tc.realtime.auth');
+
     $calls = 'VentureDrake\\LaravelCrm\\Http\\Controllers\\Api\\V2\\CallController';
     Route::get('tc/calls/ice', $calls.'@ice')->name('laravel-crm.tc.calls.ice');
     Route::get('tc/calls/poll', $calls.'@poll')->name('laravel-crm.tc.calls.poll');
@@ -56,6 +59,12 @@ Route::group(['middleware' => 'auth.laravel-crm'], function () {
     Route::get('commissions', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@commissions')->name('laravel-crm.commissions.index');
     Route::get('approvals', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\FinanceToolsController@approvals')->name('laravel-crm.approvals.index');
 });
+
+/* Mulai "login sebagai" user tenant (khusus Super Admin) */
+Route::post('tenants/impersonate/{userId}', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\TenantController@impersonate')
+    ->middleware(['auth.laravel-crm', 'laravel-crm.superadmin'])
+    ->whereNumber('userId')
+    ->name('laravel-crm.tenants.impersonate.start');
 
 /* Berhenti "login sebagai" user tenant: dipanggil saat sudah login sebagai user itu, jadi TIDAK memakai middleware super admin */
 Route::post('tenants/impersonate/stop', 'VentureDrake\LaravelCrm\Http\Controllers\TenantController@stopImpersonating')

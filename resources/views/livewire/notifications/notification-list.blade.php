@@ -22,6 +22,7 @@
                 </div>
                 <div class="flex gap-1">
                     @unless($n->read_at)
+                        <x-mary-button icon="o-arrow-top-right-on-square" class="btn-ghost btn-xs" tooltip="Buka" wire:click="open({{ $n->id }})" />
                         <x-mary-button icon="o-check" class="btn-ghost btn-xs" tooltip="Tandai dibaca" wire:click="markRead({{ $n->id }})" />
                     @endunless
                     <x-mary-button icon="o-trash" class="btn-ghost btn-xs text-error" wire:click="delete({{ $n->id }})" />

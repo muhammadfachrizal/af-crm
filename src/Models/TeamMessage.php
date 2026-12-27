@@ -17,6 +17,11 @@ class TeamMessage extends Model
         return config('laravel-crm.db_table_prefix').'team_messages';
     }
 
+    public function getRouteKeyName()
+    {
+        return 'external_id';
+    }
+
     public function thread()
     {
         return $this->belongsTo(TeamThread::class, 'team_thread_id');

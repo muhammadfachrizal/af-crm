@@ -231,6 +231,8 @@ class ChatService
             return;
         }
 
+        \VentureDrake\LaravelCrm\Support\Realtime::ping($ids, 'customer', ['conversation' => (string) $conversation->external_id]);
+
         $visitor = $conversation->visitor;
         $who = $visitor?->name ?: ($visitor?->phone ? '+'.$visitor->phone : $visitor?->displayName());
         $title = ($conversation->isWhatsApp() ? 'WhatsApp · ' : 'Chat · ').$who;

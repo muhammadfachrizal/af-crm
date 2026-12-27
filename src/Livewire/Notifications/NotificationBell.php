@@ -15,9 +15,14 @@ class NotificationBell extends Component
 
     public function open(int $id)
     {
-        InAppNotification::where('user_id', auth()->id())->where('id', $id)->whereNull('read_at')->update(['read_at' => now()]);
+        $n = InAppNotification::where('user_id', auth()->id())->where('id', $id)->first();
 
-        return redirect()->route('laravel-crm.notifications.index');
+        if ($n && ! $n->read_at) {
+            $n->update(['read_at' => now()]);
+        }
+
+        // langsung ke chat / panggilan / persetujuan / dokumen terkait; kalau tidak ada tujuan, ke daftar notifikasi
+        return redirect()->to(($n ? \VentureDrake\LaravelCrm\Support\NotificationLink::url($n) : null) ?? route('laravel-crm.notifications.index'));
     }
 
     public function render()

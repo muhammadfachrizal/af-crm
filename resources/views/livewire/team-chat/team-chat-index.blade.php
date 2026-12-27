@@ -1,4 +1,4 @@
-<div class="crm-content" wire:poll.4s x-data x-on:team-chat-scroll.window="$nextTick(() => { const b = document.getElementById('team-chat-scroll'); if (b) b.scrollTop = b.scrollHeight; })">
+<div class="crm-content" wire:poll.{{ \VentureDrake\LaravelCrm\Support\Realtime::enabled() ? '20s' : '4s' }} x-data x-on:crm-rt.window="$wire.$refresh()" x-on:team-chat-scroll.window="$nextTick(() => { const b = document.getElementById('team-chat-scroll'); if (b) b.scrollTop = b.scrollHeight; })">
     <style>
         #team-chat-box { height: calc(100vh - 11rem); min-height: 28rem; }
         @media (max-width: 1023px) { #team-chat-box { height: calc(100vh - 9rem); } }
@@ -27,7 +27,7 @@
                         <div class="min-w-0 flex-1">
                             <div class="flex justify-between gap-2">
                                 <span class="font-semibold truncate {{ $t['unread'] ? '' : 'font-medium' }}">{{ $t['name'] }}</span>
-                                <span class="text-xs opacity-60 shrink-0">{{ $t['last_at'] ? \Illuminate\Support\Carbon::parse($t['last_at'])->timezone(config('app.timezone'))->format(\Illuminate\Support\Carbon::parse($t['last_at'])->isToday() ? 'H:i' : 'd M') : '' }}</span>
+                                <span class="text-xs opacity-60 shrink-0">@if($t['last_at'])<time data-iso="{{ $t['last_at'] }}" data-f="d">{{ \VentureDrake\LaravelCrm\Support\LocalTime::fmt($t['last_at'], \Illuminate\Support\Carbon::parse($t['last_at'])->isToday() ? 'H:i' : 'd M') }}</time>@endif</span>
                             </div>
                             <div class="flex justify-between gap-2">
                                 <span class="text-sm opacity-70 truncate">@if($t['last_message']){{ $t['last_message']['mine'] ? 'Kamu: ' : '' }}{{ $t['last_message']['body'] }}@else Belum ada pesan @endif</span>
@@ -70,15 +70,28 @@
                         @if($m['type'] === 'system' || $m['type'] === 'call')
                             <div class="text-center text-xs opacity-70 my-1" wire:key="m-{{ $m['id'] }}">
                                 @if($m['type'] === 'call')<x-mary-icon name="o-phone" class="w-3 h-3 inline" /> @endif{{ $m['body'] }}
-                                <span class="opacity-60">· {{ \Illuminate\Support\Carbon::parse($m['at'])->timezone(config('app.timezone'))->format('H:i') }}</span>
+                                <span class="opacity-60">· <time data-iso="{{ $m['at'] }}" data-f="t">{{ \VentureDrake\LaravelCrm\Support\LocalTime::fmt($m['at']) }}</time></span>
                             </div>
                         @else
                             <div class="flex {{ $m['mine'] ? 'justify-end' : 'justify-start' }}" wire:key="m-{{ $m['id'] }}">
                                 <div class="max-w-[80%] rounded-2xl px-3 py-2 {{ $m['mine'] ? 'bg-primary text-white rounded-br-sm' : 'bg-base-100 border border-base-300 rounded-bl-sm' }}">
                                     @if(! $m['mine'] && $current['type'] === 'group')<div class="text-xs font-semibold opacity-70 mb-0.5">{{ $m['user_name'] }}</div>@endif
-                                    <div class="whitespace-pre-wrap break-words text-sm">{{ $m['body'] }}</div>
+                                    @if(! empty($m['attachment']))
+                                        @php($att = $m['attachment'])
+                                        @php($attUrl = url(route('laravel-crm.tc.team-chat.file', $att['id'])))
+                                        @if($att['is_image'])
+                                            <a href="{{ $attUrl }}" target="_blank" class="block mb-1"><img src="{{ $attUrl }}" alt="{{ $att['name'] }}" loading="lazy" class="rounded-lg max-h-64 object-cover"></a>
+                                        @else
+                                            <a href="{{ $attUrl }}" class="flex items-center gap-2 mb-1 underline-offset-2 hover:underline">
+                                                <x-mary-icon name="o-document" class="w-5 h-5 shrink-0" />
+                                                <span class="truncate text-sm">{{ $att['name'] }}</span>
+                                                <span class="text-xs opacity-70 shrink-0">{{ $att['size'] >= 1048576 ? round($att['size'] / 1048576, 1).' MB' : max(1, round($att['size'] / 1024)).' KB' }}</span>
+                                            </a>
+                                        @endif
+                                    @endif
+                                    @if($m['body'] !== '')<div class="whitespace-pre-wrap break-words text-sm">{{ $m['body'] }}</div>@endif
                                     <div class="text-[10px] opacity-70 text-right mt-0.5">
-                                        {{ \Illuminate\Support\Carbon::parse($m['at'])->timezone(config('app.timezone'))->format('H:i') }}
+                                        <time data-iso="{{ $m['at'] }}" data-f="t">{{ \VentureDrake\LaravelCrm\Support\LocalTime::fmt($m['at']) }}</time>
                                         @if($m['mine'])<span class="{{ $m['read'] ? 'text-sky-200' : '' }}">{{ $m['read'] ? '✓✓' : '✓' }}</span>@endif
                                     </div>
                                 </div>
@@ -90,10 +103,15 @@
                 </div>
 
                 <form wire:submit="send" class="p-3 border-t border-base-300 flex gap-2 items-end">
+                    <label class="btn btn-ghost btn-square cursor-pointer" title="Lampirkan gambar / berkas (maks. 10 MB)">
+                        <x-mary-icon name="o-paper-clip" class="w-5 h-5" />
+                        <input type="file" class="hidden" wire:model="upload">
+                    </label>
                     <textarea wire:model="body" rows="1" placeholder="Tulis pesan..." class="textarea textarea-bordered flex-1 min-h-0"
                               x-data x-on:keydown.enter="if (!$event.shiftKey) { $event.preventDefault(); $wire.send(); }"></textarea>
                     <x-mary-button type="submit" icon="o-paper-airplane" class="btn-primary text-white btn-square" spinner="send" />
                 </form>
+                <div wire:loading wire:target="upload" class="px-4 pb-2 text-xs opacity-70">Mengunggah berkas…</div>
             @else
                 <div class="flex-1 flex flex-col items-center justify-center text-center p-8 opacity-70">
                     <x-mary-icon name="o-chat-bubble-left-right" class="w-14 h-14 mb-3" />
@@ -140,4 +158,27 @@
             </x-slot:actions>
         @endif
     </x-mary-drawer>
+
+    <script>
+        (function () {
+            if (window.__crmLocalTime) return;
+            window.__crmLocalTime = true;
+
+            function fmt() {
+                document.querySelectorAll('time[data-iso]').forEach(function (el) {
+                    var d = new Date(el.dataset.iso);
+                    if (isNaN(d)) return;
+                    var hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+                    var out = hm;
+                    if (el.dataset.f === 'd' && d.toDateString() !== new Date().toDateString()) {
+                        out = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+                    }
+                    if (el.textContent !== out) el.textContent = out;
+                });
+            }
+            new MutationObserver(fmt).observe(document.body, { childList: true, subtree: true });
+            document.addEventListener('DOMContentLoaded', fmt);
+            fmt();
+        })();
+    </script>
 </div>

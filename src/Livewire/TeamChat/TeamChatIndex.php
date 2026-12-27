@@ -3,6 +3,7 @@
 namespace VentureDrake\LaravelCrm\Livewire\TeamChat;
 
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use Mary\Traits\Toast;
 use VentureDrake\LaravelCrm\Models\TeamThread;
 use VentureDrake\LaravelCrm\Services\TeamChatService;
@@ -11,6 +12,9 @@ use VentureDrake\LaravelCrm\Services\TeamChatService;
 class TeamChatIndex extends Component
 {
     use Toast;
+    use WithFileUploads;
+
+    public $upload = null;
 
     public ?string $threadId = null;
 
@@ -28,6 +32,13 @@ class TeamChatIndex extends Component
     public string $groupName = '';
 
     public array $selected = [];
+
+    public function mount(): void
+    {
+        if ($t = request()->query('thread')) {
+            $this->select((string) $t);
+        }
+    }
 
     public function select(?string $id): void
     {
@@ -70,6 +81,33 @@ class TeamChatIndex extends Component
             $this->warning($e->getMessage());
         }
 
+        $this->dispatch('team-chat-scroll');
+    }
+
+    /** Berkas dipilih -> langsung dikirim (teks yang sedang diketik jadi keterangan). */
+    public function updatedUpload(): void
+    {
+        $t = $this->thread();
+
+        if (! $t || ! $this->upload) {
+            return;
+        }
+
+        try {
+            $this->validate(['upload' => ['file', 'max:10240', 'mimes:jpg,jpeg,png,gif,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,zip,mp3,m4a,wav,mp4']], [
+                'upload.max' => 'Ukuran berkas maksimal 10 MB.',
+                'upload.mimes' => 'Jenis berkas tidak diizinkan.',
+            ]);
+
+            app(TeamChatService::class)->sendAttachment($t, (int) auth()->id(), $this->upload, $this->body ?: null);
+            $this->body = '';
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->warning(collect($e->errors())->flatten()->first());
+        } catch (\Throwable $e) {
+            $this->warning('Gagal mengirim berkas.');
+        }
+
+        $this->upload = null;
         $this->dispatch('team-chat-scroll');
     }
 

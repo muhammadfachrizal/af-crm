@@ -1,4 +1,4 @@
-<div wire:poll.10s>
+<div wire:poll.{{ \VentureDrake\LaravelCrm\Support\Realtime::enabled() ? '30s' : '10s' }} x-data x-on:crm-rt.window="$wire.$refresh()">
     @if($visible)
         <a href="{{ url(route('laravel-crm.team-chat.index')) }}"
            class="btn btn-circle btn-primary text-white shadow-xl fixed z-30 w-14 h-14 print:hidden"

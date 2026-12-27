@@ -19,6 +19,7 @@ class UserEdit extends Component
         return [
             'name' => 'required|max:255',
             'email' => 'required|string|email|max:255|unique:users,email,'.$this->user->id,
+            'password' => 'nullable|string|min:8|confirmed',
         ];
     }
 
@@ -81,6 +82,11 @@ class UserEdit extends Component
             'email' => $this->email,
             'crm_access' => $this->crm_access,
         ])->save();
+
+        // Password baru hanya diganti kalau diisi
+        if (filled($this->password)) {
+            $this->user->forceFill(['password' => \Illuminate\Support\Facades\Hash::make($this->password)])->save();
+        }
 
         if ($this->role) {
             if ($role = Role::find($this->role)) {

@@ -214,7 +214,7 @@
                 }).then(function (offer) {
                     return st.pc.setLocalDescription(offer).then(function () { return signal('offer', JSON.stringify(offer)); });
                 }).then(function () {
-                    st.pollT = setInterval(pollCall, 1000);
+                    st.pollT = setInterval(pollCall, pollMs());
                 }).catch(function (e) {
                     alert(e.message || 'Tidak bisa memulai panggilan.');
                     hangup(true);
@@ -230,7 +230,7 @@
                 }).then(function () {
                     return buildPc();
                 }).then(function () {
-                    st.pollT = setInterval(pollCall, 1000); pollCall();
+                    st.pollT = setInterval(pollCall, pollMs()); pollCall();
                 }).catch(function (e) {
                     alert(e.message || 'Tidak bisa menerima panggilan.');
                     decline(true);
@@ -276,7 +276,16 @@
                 }
             });
 
-            st.idleT = setInterval(pollIdle, 3000);
+            // Realtime hidup: colekan server memicu cek langsung, polling hanya jadi cadangan yang jarang.
+            function pollMs() { return window.CRM_RT ? 3000 : 1000; }
+            window.addEventListener('crm-rt', function (e) {
+                var k = (e.detail || {}).kind;
+                if (k === 'call' || k === 'signal') { pollIdle(); pollCall(); }
+            });
+            (function idleLoop() {
+                pollIdle();
+                st.idleT = setTimeout(idleLoop, window.CRM_RT ? 12000 : 3000);
+            })();
             window.crmCall = { start: start, accept: accept, decline: decline, hangup: hangup, toggleMute: toggleMute };
         })();
     </script>

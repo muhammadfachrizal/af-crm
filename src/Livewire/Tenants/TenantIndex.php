@@ -373,6 +373,26 @@ class TenantIndex extends Component
         return redirect()->route('laravel-crm.dashboard');
     }
 
+    /** Atur password user tenant ke nilai pilihan admin (min. 8 karakter). */
+    public function setPassword(int $userId, $password): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $password = (string) $password;
+
+        if (mb_strlen($password) < 8) {
+            $this->warning('Password minimal 8 karakter.');
+
+            return;
+        }
+
+        $user = $this->tenantUser($userId);
+        $user->forceFill(['password' => Hash::make($password)])->save();
+
+        TenantAuditLog::record('tenant.user.password_set', $user->tenant_id, ['user_id' => $user->id, 'email' => $user->email]);
+        $this->success('Password '.$user->email.' diperbarui.');
+    }
+
     public function resetPassword(int $userId): void
     {
         abort_unless(CurrentTenant::isSuperAdmin(), 403);

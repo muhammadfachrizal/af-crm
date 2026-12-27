@@ -4,6 +4,8 @@ namespace VentureDrake\LaravelCrm\Http\Controllers\Api\V2;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use VentureDrake\LaravelCrm\Models\TeamMessage;
 use VentureDrake\LaravelCrm\Models\TeamThread;
 use VentureDrake\LaravelCrm\Services\TeamChatService;
 
@@ -104,6 +106,41 @@ class TeamChatController extends ApiController
         }
 
         return response()->json(['data' => ['id' => $message->id]], 201);
+    }
+
+    // POST team-chat/threads/{thread}/attachments  (multipart: file, caption?)
+    public function attach(Request $request, TeamThread $thread): JsonResponse
+    {
+        $data = $request->validate([
+            'file' => ['required', 'file', 'max:10240', 'mimes:jpg,jpeg,png,gif,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv,zip,mp3,m4a,wav,mp4'],
+            'caption' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'file.max' => 'Ukuran berkas maksimal 10 MB.',
+            'file.mimes' => 'Jenis berkas tidak diizinkan (gambar, PDF, Office, teks/CSV, zip, audio, mp4).',
+        ]);
+
+        $message = $this->chat->sendAttachment($thread, $request->user()->id, $request->file('file'), $data['caption'] ?? null);
+
+        return response()->json(['data' => ['id' => $message->id]], 201);
+    }
+
+    // GET team-chat/messages/{message}/file
+    public function file(Request $request, TeamMessage $message)
+    {
+        $this->chat->authorize($message->thread, $request->user()->id);
+
+        abort_unless($message->attachment_path, 404);
+
+        $disk = Storage::disk($this->chat->disk());
+        abort_unless($disk->exists($message->attachment_path), 404);
+
+        $inline = TeamChatService::isImageMime($message->attachment_mime);
+
+        return $disk->response($message->attachment_path, $message->attachment_name, [
+            'Content-Type' => $message->attachment_mime ?: 'application/octet-stream',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=86400',
+        ], $inline ? 'inline' : 'attachment');
     }
 
     // POST team-chat/threads/{thread}/read

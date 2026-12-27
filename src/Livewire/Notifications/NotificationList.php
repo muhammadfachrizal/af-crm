@@ -22,6 +22,23 @@ class NotificationList extends Component
         InAppNotification::where('user_id', auth()->id())->where('id', $id)->update(['read_at' => now()]);
     }
 
+    public function open(int $id)
+    {
+        $n = InAppNotification::where('user_id', auth()->id())->where('id', $id)->first();
+
+        if (! $n) {
+            return null;
+        }
+
+        $n->update(['read_at' => $n->read_at ?? now()]);
+
+        if ($url = \VentureDrake\LaravelCrm\Support\NotificationLink::url($n)) {
+            return redirect()->to($url);
+        }
+
+        return null;
+    }
+
     public function markAll(): void
     {
         InAppNotification::where('user_id', auth()->id())->whereNull('read_at')->update(['read_at' => now()]);

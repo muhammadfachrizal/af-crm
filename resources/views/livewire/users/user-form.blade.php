@@ -6,6 +6,9 @@
             @if($isCreate ?? false)
                 <x-mary-input wire:model="password" type="password" label="{{ ucfirst(__('laravel-crm::lang.password')) }}" />
                 <x-mary-input wire:model="password_confirmation" type="password" label="{{ ucfirst(__('laravel-crm::lang.confirm_password')) }}" />
+            @else
+                <x-mary-input wire:model="password" type="password" label="Password baru (kosongkan jika tidak diganti)" hint="Minimal 8 karakter" />
+                <x-mary-input wire:model="password_confirmation" type="password" label="Ulangi password baru" />
             @endif
             <x-mary-toggle wire:model="crm_access" label="{{ ucfirst(__('laravel-crm::lang.CRM_access')) }}" />
             <x-mary-select wire:model="role" :options="$roles" label="{{ ucfirst(__('laravel-crm::lang.CRM_role')) }}" />

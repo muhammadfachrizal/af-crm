@@ -7,6 +7,7 @@ use VentureDrake\LaravelCrm\Models\TeamCall;
 use VentureDrake\LaravelCrm\Models\TeamCallSignal;
 use VentureDrake\LaravelCrm\Models\TeamMessage;
 use VentureDrake\LaravelCrm\Support\Notifier;
+use VentureDrake\LaravelCrm\Support\Realtime;
 
 /**
  * Panggilan suara antar pengguna (WebRTC). Server hanya jadi "sinyal": menyimpan status panggilan dan meneruskan
@@ -73,8 +74,10 @@ class CallService
 
         app(TeamChatService::class)->system($thread, 'Panggilan suara', $call->id, $callerId);
 
+        Realtime::ping([$calleeId], 'call', ['call' => (string) $call->external_id]);
+
         $caller = $this->userModel()::find($callerId);
-        Notifier::send([$calleeId], 'Panggilan dari '.($caller?->name ?? 'rekan'), 'Ketuk untuk menjawab', 'call', ['id' => (string) $call->external_id]);
+        Notifier::send([$calleeId], 'Panggilan dari '.($caller?->name ?? 'rekan'), 'Ketuk untuk menjawab', 'call', ['id' => (string) $call->external_id, 'thread' => (string) $thread->external_id]);
 
         return $call;
     }
@@ -89,6 +92,8 @@ class CallService
         }
 
         $call->forceFill(['status' => 'accepted', 'answered_at' => now()])->save();
+
+        Realtime::ping([(int) $call->caller_id], 'call', ['call' => (string) $call->external_id]);
 
         return $call;
     }
@@ -117,6 +122,8 @@ class CallService
     protected function finish(TeamCall $call, string $status): TeamCall
     {
         $call->forceFill(['status' => $status, 'ended_at' => now()])->save();
+
+        Realtime::ping([(int) $call->caller_id, (int) $call->callee_id], 'call', ['call' => (string) $call->external_id]);
 
         $duration = $call->answered_at ? (int) $call->answered_at->diffInSeconds($call->ended_at) : 0;
 
@@ -160,7 +167,7 @@ class CallService
             throw new \DomainException('Panggilan sudah berakhir.');
         }
 
-        return TeamCallSignal::create([
+        $signal = TeamCallSignal::create([
             'team_call_id' => $call->id,
             'from_user_id' => $userId,
             'to_user_id' => $call->otherUserId($userId),
@@ -168,6 +175,10 @@ class CallService
             'payload' => $payload,
             'created_at' => now(),
         ]);
+
+        Realtime::ping([$call->otherUserId($userId)], 'signal', ['call' => (string) $call->external_id]);
+
+        return $signal;
     }
 
     /**
