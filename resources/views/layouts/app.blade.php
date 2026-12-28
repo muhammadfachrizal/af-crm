@@ -24,7 +24,9 @@
         @livewireStyles
         @include('laravel-crm::layouts.partials.crm-theme')
 
-        @include('laravel-crm::layouts.partials.favicon')
+        {{-- @include('laravel-crm::layouts.partials.favicon') --}}
+        <link rel="icon" type="image/png" href="{{ asset('images/pintrax-icon.png') }}">
+        <link rel="apple-touch-icon" href="{{ asset('images/pintrax-icon.png') }}">
         <link
             rel="stylesheet"
             href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -47,14 +49,14 @@
                 href="{{ url(route('laravel-crm.dashboard')) }}"
             >
                 <img
-                    src="{{ asset('vendor/laravel-crm/img/laravel-crm-logo.png') }}"
-                    width="215"
+                    src="{{ asset('images/company-logo.png') }}"
+                    width="190"
                     class="block dark:hidden"
                 />
 
                 <img
-                    src="{{ asset('vendor/laravel-crm/img/laravel-crm-dark-logo.png') }}"
-                    width="215"
+                    src="{{ asset('images/company-logo.png') }}"
+                    width="190"
                     class="hidden dark:inline"
                 />
             </a>
