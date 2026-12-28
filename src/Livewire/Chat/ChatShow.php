@@ -60,7 +60,7 @@ class ChatShow extends Component
         }
 
         $this->body = '';
-        $this->success(ucfirst(trans('laravel-crm::lang.message_sent')));
+        $this->dispatch('chat-sent');
     }
 
     public function useQuickReply(int $id): void

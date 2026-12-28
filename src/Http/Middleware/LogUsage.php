@@ -21,6 +21,10 @@ class LogUsage
     {
         $response = $next($request);
 
+        if ($request->is('*calls*', '*realtime*')) {
+            return $response;
+        }
+
         try {
             $requestTime = Carbon::createFromTimestamp($_SERVER['REQUEST_TIME']);
 

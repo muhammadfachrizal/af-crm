@@ -91,6 +91,48 @@ class TenantIndex extends Component
 
     public ?string $resetInfo = null;
 
+    // --- Akses modul per tenant ---
+    public bool $showModules = false;
+
+    public ?int $modulesTenantId = null;
+
+    public array $moduleSelection = [];
+
+    public function openModules(int $id): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $t = Tenant::findOrFail($id);
+        $this->modulesTenantId = $t->id;
+        $this->moduleSelection = $t->modules ?? array_keys(\VentureDrake\LaravelCrm\Support\TenantModules::ALL);
+        $this->showModules = true;
+    }
+
+    public function saveModules(TenantProvisioner $provisioner): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $all = array_keys(\VentureDrake\LaravelCrm\Support\TenantModules::ALL);
+        $chosen = array_values(array_intersect($all, $this->moduleSelection));
+
+        $tenant = Tenant::findOrFail($this->modulesTenantId);
+        $tenant->forceFill(['modules' => count($chosen) === count($all) ? null : $chosen])->save();
+
+        TenantAuditLog::record('tenant.modules', $tenant->id, ['modules' => $chosen]);
+        $this->showModules = false;
+        $this->success('Akses modul disimpan.');
+    }
+
+    public function grantAdmin(TenantProvisioner $provisioner): void
+    {
+        abort_unless(CurrentTenant::isSuperAdmin(), 403);
+
+        $count = $provisioner->grantFullAccess((int) $this->modulesTenantId);
+
+        TenantAuditLog::record('tenant.admin.full_access', $this->modulesTenantId);
+        $this->success("Role Admin tenant ini sekarang punya {$count} izin CRM.");
+    }
+
     public function mount(): void
     {
         abort_unless(CurrentTenant::isSuperAdmin(), 403);

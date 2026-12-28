@@ -36,6 +36,7 @@
                     <x-mary-button icon="o-arrow-right-end-on-rectangle" class="btn-ghost btn-sm" tooltip="Bekerja sebagai tenant ini" wire:click="enter({{ $tenant->id }})" />
                     <x-mary-button icon="o-users" class="btn-ghost btn-sm" tooltip="User tenant (login sebagai, reset password)" wire:click="openUsers({{ $tenant->id }})" />
                     <x-mary-button icon="o-circle-stack" class="btn-ghost btn-sm" tooltip="Generate data default" wire:click="openDefaults({{ $tenant->id }})" />
+                    <x-mary-button icon="o-squares-2x2" class="btn-ghost btn-sm" tooltip="Akses modul" wire:click="openModules({{ $tenant->id }})" />
                     <x-mary-button icon="o-key" class="btn-ghost btn-sm" tooltip="Sinkronkan role dari template" wire:click="syncRoles({{ $tenant->id }})" wire:confirm="Tambahkan role & permission yang kurang dari tenant template? (tidak ada yang dihapus)" />
                     <x-mary-button icon="o-pencil" class="btn-ghost btn-sm" tooltip="Ubah" wire:click="openEdit({{ $tenant->id }})" />
                     <x-mary-button :icon="$tenant->status === 'active' ? 'o-no-symbol' : 'o-check-circle'" class="btn-ghost btn-sm"
@@ -100,6 +101,23 @@
                 <x-mary-button label="Simpan" class="btn-primary text-white" type="submit" spinner="save" />
             </x-slot:actions>
         </x-mary-form>
+    </x-mary-drawer>
+
+    <x-mary-drawer wire:model="showModules" title="Akses modul" right separator with-close-button class="w-11/12 lg:w-1/3">
+        <div class="grid gap-2">
+            @foreach(\VentureDrake\LaravelCrm\Support\TenantModules::ALL as $key => [$label])
+                <label class="flex items-center gap-3 cursor-pointer">
+                    <input type="checkbox" class="checkbox checkbox-sm" value="{{ $key }}" wire:model="moduleSelection">
+                    <span class="text-sm">{{ $label }}</span>
+                </label>
+            @endforeach
+            <hr class="my-2">
+            <x-mary-button label="Beri role Admin semua izin CRM" icon="o-shield-check" class="btn-sm" wire:click="grantAdmin" spinner="grantAdmin" />
+        </div>
+        <x-slot:actions>
+            <x-mary-button label="Batal" @click="$wire.showModules = false" />
+            <x-mary-button label="Simpan" class="btn-primary text-white" wire:click="saveModules" spinner="saveModules" />
+        </x-slot:actions>
     </x-mary-drawer>
 
     {{-- DATA DEFAULT untuk tenant yang sudah ada --}}

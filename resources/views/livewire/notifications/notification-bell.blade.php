@@ -1,4 +1,4 @@
-<div wire:poll.30s>
+<div wire:poll.120s.visible>
     <x-mary-dropdown right>
         <x-slot:trigger>
             <button class="btn btn-ghost btn-sm relative" aria-label="Notifikasi">

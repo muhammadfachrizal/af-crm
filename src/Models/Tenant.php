@@ -23,6 +23,7 @@ class Tenant extends Model
         'block_mock_location' => 'boolean',
         'bind_device' => 'boolean',
         'max_users' => 'integer',
+        'modules' => 'array',
     ];
 
     public function isUsable(): bool

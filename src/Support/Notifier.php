@@ -28,6 +28,9 @@ class Notifier
             ]);
         }
 
-        FcmService::toUsers($userIds, $title, $body, ['type' => $type] + $data);
+        // Push FCM memanggil server Google: kirim setelah respons supaya chat/telepon tidak menunggu.
+        $push = fn () => FcmService::toUsers($userIds, $title, $body, ['type' => $type] + $data);
+
+        app()->runningInConsole() ? $push() : app()->terminating($push);
     }
 }

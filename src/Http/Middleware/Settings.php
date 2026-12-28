@@ -21,6 +21,13 @@ class Settings
      */
     public function handle($request, Closure $next)
     {
+        // Sinkronisasi pengaturan (puluhan query + cek versi ke internet) cukup sekali per jam per tenant.
+        $key = 'crm:settings-sync:'.(\VentureDrake\LaravelCrm\Support\CurrentTenant::id() ?? 0).':'.config('laravel-crm.version');
+
+        if ($request->expectsJson() || ! \Illuminate\Support\Facades\Cache::add($key, 1, 3600)) {
+            return $next($request);
+        }
+
         if (Schema::hasTable(config('laravel-crm.db_table_prefix').'settings')) {
             Setting::updateOrCreate([
                 'name' => 'app_name',
@@ -243,7 +250,7 @@ class Settings
 
             if ($versionSetting && ($versionSetting->updated_at < Carbon::now()->subDays(3) || ! $installIdSetting)) {
                 try {
-                    $client = new Client;
+                    $client = new Client(['timeout' => 3, 'connect_timeout' => 2]);
                     $url = 'https://api.laravelcrm.com/api/v2/public/version';
 
                     if (Schema::hasColumn('users', 'crm_access')) {

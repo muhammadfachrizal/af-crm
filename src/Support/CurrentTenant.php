@@ -57,7 +57,7 @@ class CurrentTenant
 
     public static function isSuperAdmin(): bool
     {
-        return auth()->hasUser() && ! empty(auth()->user()->is_super_admin);
+        return ! empty(auth()->user()?->is_super_admin);
     }
 
     /** Apakah super admin sedang bekerja di tenant yang bukan miliknya? */

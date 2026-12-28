@@ -61,20 +61,62 @@ class TenantProvisioner
                 ]);
                 $user->forceFill(['tenant_id' => $tenant->id, 'crm_access' => 1])->save();
 
-                if (method_exists($user, 'assignRole')) {
-                    try {
-                        // dijalankan dalam konteks tenant baru -> memakai role "Admin" milik tenant itu
-                        CurrentTenant::runAs($tenant->id, fn () => $user->assignRole('Admin'));
-                    } catch (\Throwable $e) {
-                        // role "Admin" belum ada di tenant template -> atur manual lewat menu Roles
-                    }
-                }
+                $this->grantFullAccess($tenant->id, [$user->getKey()]);
 
                 return $user;
             });
         }
 
         return [$tenant, $user];
+    }
+
+    /**
+     * Pastikan tenant punya role "Admin" berisi SEMUA izin CRM, lalu pasang ke user yang diberikan.
+     * Tanpa $userIds: dipasang ke user yang sudah memegang role Admin tenant itu (izinnya saja yang dilengkapi).
+     */
+    public function grantFullAccess(int $tenantId, array $userIds = []): int
+    {
+        $names = config('permission.table_names');
+        $roles = $names['roles'];
+        $pivot = $names['role_has_permissions'];
+        $modelRoles = $names['model_has_roles'];
+        $roleKey = config('permission.column_names.role_pivot_key') ?? 'role_id';
+        $morphKey = config('permission.column_names.model_morph_key') ?? 'model_id';
+        $tenantColumn = Schema::hasColumn($roles, 'tenant_id');
+
+        $query = DB::table($roles)->where('name', 'Admin')->where('guard_name', 'web')
+            ->when($tenantColumn, fn ($q) => $q->where('tenant_id', $tenantId));
+
+        $roleId = $query->value('id') ?: DB::table($roles)->insertGetId(array_filter([
+            'name' => 'Admin', 'guard_name' => 'web', 'created_at' => now(), 'updated_at' => now(),
+            'tenant_id' => $tenantColumn ? $tenantId : null,
+            'crm_role' => Schema::hasColumn($roles, 'crm_role') ? 1 : null,
+        ], fn ($v) => $v !== null));
+
+        $permissions = DB::table($names['permissions'])->where('guard_name', 'web')->where('name', 'like', '% crm %')->pluck('id');
+        $have = DB::table($pivot)->where($roleKey, $roleId)->pluck('permission_id');
+
+        foreach ($permissions->diff($have) as $permissionId) {
+            DB::table($pivot)->insert([$roleKey => $roleId, 'permission_id' => $permissionId]);
+        }
+
+        $model = config('auth.providers.users.model');
+
+        foreach ($userIds as $userId) {
+            $row = [$roleKey => $roleId, $morphKey => $userId, 'model_type' => (new $model)->getMorphClass()];
+
+            if (Schema::hasColumn($modelRoles, config('permission.column_names.team_foreign_key', 'team_id')) && config('permission.teams')) {
+                continue; // mode teams: atur lewat menu Roles
+            }
+
+            if (! DB::table($modelRoles)->where($row)->exists()) {
+                DB::table($modelRoles)->insert($row);
+            }
+        }
+
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $permissions->count();
     }
 
     /**

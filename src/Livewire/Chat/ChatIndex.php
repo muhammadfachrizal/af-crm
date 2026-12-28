@@ -23,6 +23,15 @@ class ChatIndex extends Component
 
     public $layout = 'index';
 
+    public ?int $active = null;
+
+    public int $perPage = 30;
+
+    public function loadMore(): void
+    {
+        $this->perPage += 30;
+    }
+
     #[Url]
     public string $search = '';
 
@@ -119,13 +128,15 @@ class ChatIndex extends Component
             ->select("{$conversationTable}.*", "{$visitorTable}.last_seen_at as visitor_last_seen_at")
             ->leftJoin($visitorTable, "{$conversationTable}.chat_visitor_id", '=', "{$visitorTable}.id")
             ->with(['visitor', 'latestMessage'])
-            ->when($this->search, fn ($q) => $q->where("{$conversationTable}.chat_id", 'like', "%$this->search%")
-                ->orWhere("{$conversationTable}.subject", 'like', "%$this->search%"))
+            ->when($this->search, fn ($q) => $q->where(fn ($w) => $w->where("{$conversationTable}.chat_id", 'like', "%$this->search%")
+                ->orWhere("{$conversationTable}.subject", 'like', "%$this->search%")
+                ->orWhere("{$visitorTable}.name", 'like', "%$this->search%")
+                ->orWhere("{$visitorTable}.phone", 'like', "%$this->search%")))
             ->when($this->status, fn ($q) => $q->where("{$conversationTable}.status", $this->status))
             ->orderBy($this->sortBy['column'] === 'visitor_last_seen_at'
                 ? "{$visitorTable}.last_seen_at"
                 : $this->sortBy['column'], $this->sortBy['direction'])
-            ->paginate(25)
+            ->paginate($this->perPage)
             ->through(function (ChatConversation $c) {
                 $c->visitor_name = $c->visitor?->displayName();
                 $c->visitor_online = $c->visitor?->isOnline() ?? false;

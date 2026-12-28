@@ -91,7 +91,7 @@ class SidebarMenu
         $result = [];
 
         foreach ($groups as [$title, $icon, $items]) {
-            $items = collect($items)->where('show', true)
+            $items = collect($items)->where('show', true)->filter(fn ($i) => TenantModules::enabled(TenantModules::moduleFor($i['route'])))
                 ->map(fn ($i) => ['url' => url(route('laravel-crm.'.$i['route']))] + $i)
                 ->values()->all();
 

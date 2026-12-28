@@ -6,6 +6,7 @@
     - Menutup / pindah halaman saat tersambung memutus panggilan.
 --}}
 @auth
+@if(\VentureDrake\LaravelCrm\Support\TenantModules::enabled('team_chat'))
     <div id="crm-call-incoming" style="display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(0,0,0,.55);">
         <div class="card bg-base-100 shadow-2xl" style="width:min(92vw,22rem);">
             <div class="card-body items-center text-center gap-2">
@@ -70,7 +71,7 @@
 
             var st = { phase: 'idle', call: null, name: '', pc: null, local: null, lastSig: 0, role: null,
                        queue: [], muted: false, connectedAt: 0, pollT: null, idleT: null, tickT: null, ringT: null, ac: null,
-                       gotOffer: false, ending: false };
+                       gotOffer: false, ending: false, gen: 0, busyC: false, dirtyC: false, busyI: false, dirtyI: false };
 
             // ------------------------------------------------------------ tampilan
             function render() {
@@ -115,8 +116,9 @@
                 return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
             }
 
-            function buildPc() {
+            function buildPc(g) {
                 return api(U.ice).then(function (d) {
+                    if (g !== st.gen || !st.local) return; // sudah dibatalkan selagi menunggu
                     var pc = new RTCPeerConnection({ iceServers: d.ice_servers || [] });
                     st.pc = pc;
                     st.local.getTracks().forEach(function (t) { pc.addTrack(t, st.local); });
@@ -168,27 +170,39 @@
                 return Promise.resolve();
             }
 
-            // ------------------------------------------------------------ polling
+            // ------------------------------------------------------------ sinkron status (dipicu WebSocket)
             function pollCall() {
-                if (!st.call) return;
+                if (!st.call || !st.pc) return;              // sinyal jangan diambil sebelum PeerConnection siap
+                if (st.busyC) { st.dirtyC = true; return; }  // jangan menumpuk request
+                st.busyC = true;
+                var g = st.gen;
                 api(U.poll + '?call_id=' + encodeURIComponent(st.call.id) + '&after_id=' + st.lastSig).then(function (d) {
+                    if (g !== st.gen) return;
                     if (!d.call || ['ringing', 'accepted'].indexOf(d.call.status) < 0) {
                         var why = d.call ? d.call.status : 'ended';
-                        if (st.phase === 'calling' && why === 'declined') alert('Panggilan ditolak.');
-                        if (st.phase === 'calling' && why === 'missed') alert('Tidak dijawab.');
-                        return cleanup();
+                        var calling = st.phase === 'calling';
+                        cleanup();
+                        if (calling && why === 'declined') alert('Panggilan ditolak.');
+                        if (calling && why === 'missed') alert('Tidak dijawab.');
+                        return;
                     }
                     if (st.role === 'caller' && d.call.status === 'accepted' && st.phase === 'calling') { st.phase = 'connecting'; render(); }
                     var chain = Promise.resolve();
                     (d.signals || []).forEach(function (s) {
                         st.lastSig = Math.max(st.lastSig, s.id);
-                        chain = chain.then(function () { return handleSignal(s); });
+                        chain = chain.then(function () { return g === st.gen ? handleSignal(s) : null; });
                     });
-                }).catch(function () {});
+                    return chain;
+                }).catch(function () {}).then(function () {
+                    st.busyC = false;
+                    if (st.dirtyC) { st.dirtyC = false; pollCall(); }
+                });
             }
 
             function pollIdle() {
                 if (st.phase !== 'idle' && st.phase !== 'ringing-in') return;
+                if (st.busyI) { st.dirtyI = true; return; }
+                st.busyI = true;
                 api(U.poll).then(function (d) {
                     if (d.incoming && st.phase === 'idle') {
                         st.phase = 'ringing-in'; st.call = { id: d.incoming.id }; st.name = d.incoming.caller_name || 'Rekan'; st.role = 'callee';
@@ -196,58 +210,79 @@
                     } else if (!d.incoming && st.phase === 'ringing-in') {
                         ring(false); st.phase = 'idle'; st.call = null; render(); // penelepon membatalkan / tak terjawab
                     }
-                }).catch(function () {});
+                }).catch(function () {}).then(function () {
+                    st.busyI = false;
+                    if (st.dirtyI) { st.dirtyI = false; pollIdle(); }
+                });
+            }
+
+            // Cadangan selama panggilan: rapat hanya bila WebSocket mati.
+            function watchCall() {
+                clearTimeout(st.pollT);
+                var g = st.gen;
+                st.pollT = setTimeout(function () {
+                    if (g !== st.gen) return;
+                    pollCall(); watchCall();
+                }, window.CRM_RT ? 5000 : 1500);
             }
 
             // ------------------------------------------------------------ aksi
+            function stopTracks(stream) { if (stream) stream.getTracks().forEach(function (t) { t.stop(); }); }
+            function endRemote(id) { api(withId(U.end, id), 'POST').catch(function () {}); }
+
             function start(userId, name) {
                 if (st.phase !== 'idle') { alert('Kamu sedang dalam panggilan.'); return; }
-                st.name = name; st.role = 'caller'; st.gotOffer = false; st.lastSig = 0;
+                var g = ++st.gen;
+                st.name = name; st.role = 'caller'; st.gotOffer = false; st.lastSig = 0; st.phase = 'calling'; render();
                 mic().then(function (stream) {
-                    st.local = stream; st.phase = 'calling'; render();
-                    return api(U.start, 'POST', { user_id: userId });
-                }).then(function (c) {
-                    st.call = c;
-                    return buildPc();
-                }).then(function () {
-                    return st.pc.createOffer({ offerToReceiveAudio: true });
-                }).then(function (offer) {
-                    return st.pc.setLocalDescription(offer).then(function () { return signal('offer', JSON.stringify(offer)); });
-                }).then(function () {
-                    st.pollT = setInterval(pollCall, pollMs());
+                    if (g !== st.gen) return stopTracks(stream);
+                    st.local = stream;
+                    return api(U.start, 'POST', { user_id: userId }).then(function (c) {
+                        if (g !== st.gen) return endRemote(c.id); // diakhiri sebelum server membalas
+                        st.call = c;
+                        return buildPc(g).then(function () {
+                            if (g !== st.gen) return;
+                            return st.pc.createOffer({ offerToReceiveAudio: true }).then(function (offer) {
+                                return st.pc.setLocalDescription(offer).then(function () { return signal('offer', JSON.stringify(offer)); });
+                            }).then(function () { if (g === st.gen) { pollCall(); watchCall(); } });
+                        });
+                    });
                 }).catch(function (e) {
+                    if (g !== st.gen) return;
+                    hangup();
                     alert(e.message || 'Tidak bisa memulai panggilan.');
-                    hangup(true);
                 });
             }
 
             function accept() {
                 if (st.phase !== 'ringing-in') return;
                 ring(false);
+                var g = ++st.gen, id = st.call.id;
+                st.phase = 'connecting'; st.lastSig = 0; st.gotOffer = false; render();
                 mic().then(function (stream) {
-                    st.local = stream; st.phase = 'connecting'; st.lastSig = 0; st.gotOffer = false; render();
-                    return api(withId(U.accept, st.call.id), 'POST');
-                }).then(function () {
-                    return buildPc();
-                }).then(function () {
-                    st.pollT = setInterval(pollCall, pollMs()); pollCall();
+                    if (g !== st.gen) return stopTracks(stream);
+                    st.local = stream;
+                    return api(withId(U.accept, id), 'POST').then(function () {
+                        if (g !== st.gen) return;
+                        return buildPc(g).then(function () { if (g === st.gen) { pollCall(); watchCall(); } });
+                    });
                 }).catch(function (e) {
+                    if (g !== st.gen) return;
+                    hangup();
                     alert(e.message || 'Tidak bisa menerima panggilan.');
-                    decline(true);
                 });
             }
 
-            function decline(silent) {
+            function decline() {
                 ring(false);
                 var id = st.call && st.call.id;
                 if (id) api(withId(U.decline, id), 'POST').catch(function () {});
                 cleanup();
             }
 
-            function hangup(noRequest) {
+            function hangup() {
                 var id = st.call && st.call.id;
-                if (id && !noRequest) api(withId(U.end, id), 'POST').catch(function () {});
-                if (id && noRequest) api(withId(U.end, id), 'POST').catch(function () {});
+                if (id) endRemote(id);
                 cleanup();
             }
 
@@ -258,9 +293,10 @@
             }
 
             function cleanup() {
-                clearInterval(st.pollT); clearInterval(st.tickT); ring(false);
+                st.gen++; // batalkan semua langkah async yang masih berjalan
+                clearTimeout(st.pollT); clearInterval(st.tickT); ring(false);
                 if (st.pc) { try { st.pc.close(); } catch (e) {} }
-                if (st.local) { st.local.getTracks().forEach(function (t) { t.stop(); }); }
+                stopTracks(st.local);
                 var a = $('crm-call-audio'); if (a) a.srcObject = null;
                 st.pc = null; st.local = null; st.call = null; st.role = null; st.queue = []; st.muted = false; st.phase = 'idle';
                 render();
@@ -276,17 +312,21 @@
                 }
             });
 
-            // Realtime hidup: colekan server memicu cek langsung, polling hanya jadi cadangan yang jarang.
-            function pollMs() { return window.CRM_RT ? 3000 : 1000; }
             window.addEventListener('crm-rt', function (e) {
                 var k = (e.detail || {}).kind;
                 if (k === 'call' || k === 'signal') { pollIdle(); pollCall(); }
             });
+            window.addEventListener('crm-rt-up', pollIdle);
+            // Tanpa WebSocket: cek berkala. Dengan WebSocket: hanya saat berdering (mendeteksi batas waktu).
             (function idleLoop() {
-                pollIdle();
-                st.idleT = setTimeout(idleLoop, window.CRM_RT ? 12000 : 3000);
+                st.idleT = setTimeout(function () {
+                    if (!window.CRM_RT || st.phase === 'ringing-in') pollIdle();
+                    idleLoop();
+                }, window.CRM_RT ? 5000 : 4000);
             })();
+            setTimeout(pollIdle, 1500);
             window.crmCall = { start: start, accept: accept, decline: decline, hangup: hangup, toggleMute: toggleMute };
         })();
     </script>
+@endif
 @endauth

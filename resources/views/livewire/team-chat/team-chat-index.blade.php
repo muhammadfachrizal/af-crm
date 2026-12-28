@@ -1,8 +1,5 @@
-<div class="crm-content" wire:poll.{{ \VentureDrake\LaravelCrm\Support\Realtime::enabled() ? '20s' : '4s' }} x-data x-on:crm-rt.window="$wire.$refresh()" x-on:team-chat-scroll.window="$nextTick(() => { const b = document.getElementById('team-chat-scroll'); if (b) b.scrollTop = b.scrollHeight; })">
-    <style>
-        #team-chat-box { height: calc(100vh - 11rem); min-height: 28rem; }
-        @media (max-width: 1023px) { #team-chat-box { height: calc(100vh - 9rem); } }
-    </style>
+<div class="crm-content" x-data x-init="setInterval(() => { if (!window.CRM_RT && !document.hidden) $wire.$refresh() }, 6000)" x-on:crm-rt.window="if ($event.detail.kind !== 'signal') $wire.$refresh()" x-on:crm-rt-up.window="$wire.$refresh()" x-on:team-chat-scroll.window="$nextTick(() => { const b = document.getElementById('team-chat-scroll'); if (b) b.scrollTop = b.scrollHeight; })">
+    @include('laravel-crm::layouts.partials.crm-wa')
 
     <x-mary-header title="Chat Tim" subtitle="Pesan dan panggilan suara antar pengguna" separator progress-indicator>
         <x-slot:actions>
@@ -11,13 +8,13 @@
         </x-slot:actions>
     </x-mary-header>
 
-    <div id="team-chat-box" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <div class="crm-wa {{ $current ? 'has-active' : '' }}">
         {{-- ============ DAFTAR PERCAKAPAN ============ --}}
-        <div class="{{ $current ? 'hidden lg:flex' : 'flex' }} flex-col lg:col-span-1 card bg-base-100 border border-base-300 overflow-hidden">
+        <div class="crm-wa-list">
             <div class="p-3 border-b border-base-300">
                 <x-mary-input placeholder="Cari percakapan..." wire:model.live.debounce.300ms="search" icon="o-magnifying-glass" clearable />
             </div>
-            <div class="flex-1 overflow-y-auto">
+            <div class="crm-wa-scroll">
                 @forelse($threads as $t)
                     <button type="button" wire:click="select('{{ $t['id'] }}')" wire:key="thread-{{ $t['id'] }}"
                             class="w-full text-left px-4 py-3 flex gap-3 items-center border-b border-base-200 hover:bg-base-200 {{ $threadId === $t['id'] ? 'bg-base-200' : '' }}">
@@ -42,10 +39,10 @@
         </div>
 
         {{-- ============ ISI PERCAKAPAN ============ --}}
-        <div class="{{ $current ? 'flex' : 'hidden lg:flex' }} flex-col lg:col-span-2 card bg-base-100 border border-base-300 overflow-hidden">
+        <div class="crm-wa-main">
             @if($current)
                 <div class="px-4 py-3 border-b border-base-300 flex items-center gap-3">
-                    <button type="button" class="btn btn-ghost btn-sm btn-square lg:hidden" wire:click="select(null)"><x-mary-icon name="o-arrow-left" class="w-5 h-5" /></button>
+                    <button type="button" class="btn btn-ghost btn-sm btn-square crm-wa-back" wire:click="select(null)"><x-mary-icon name="o-arrow-left" class="w-5 h-5" /></button>
                     <div class="w-10 h-10 rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold shrink-0">
                         @if($current['type'] === 'group') <x-mary-icon name="o-user-group" class="w-5 h-5" /> @else {{ mb_strtoupper(mb_substr($current['name'], 0, 1)) }} @endif
                     </div>
@@ -64,7 +61,7 @@
                     @endif
                 </div>
 
-                <div id="team-chat-scroll" class="flex-1 overflow-y-auto p-4 grid gap-2 content-start bg-base-200/40"
+                <div id="team-chat-scroll" class="crm-wa-scroll p-4 grid gap-2 content-start bg-base-200/40"
                      x-data x-init="$nextTick(() => { $el.scrollTop = $el.scrollHeight })"
                      x-effect="$nextTick(() => { if ($el.scrollHeight - $el.scrollTop - $el.clientHeight < 160) $el.scrollTop = $el.scrollHeight })">
                     @if(count($messages) >= $limit)

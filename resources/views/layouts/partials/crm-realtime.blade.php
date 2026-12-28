@@ -36,7 +36,7 @@
                     });
 
                     pusher.connection.bind('error', function () { window.CRM_RT = false; });
-                    pusher.connection.bind('connected', function () { window.CRM_RT = true; });
+                    pusher.connection.bind('connected', function () { window.CRM_RT = true; window.dispatchEvent(new CustomEvent('crm-rt-up')); });
                     pusher.connection.bind('unavailable', function () { window.CRM_RT = false; });
                 } catch (e) {
                     window.CRM_RT = false;

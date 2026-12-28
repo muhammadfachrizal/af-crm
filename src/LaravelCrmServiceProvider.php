@@ -584,6 +584,10 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 : Limit::perMinute(30)->by($request->ip());
         });
 
+        $router->pushMiddlewareToGroup('web', \VentureDrake\LaravelCrm\Http\Middleware\ResolveAuthUser::class);
+        $router->pushMiddlewareToGroup('crm', \VentureDrake\LaravelCrm\Http\Middleware\EnsureTenantModule::class);
+        $router->pushMiddlewareToGroup('crm-api', \VentureDrake\LaravelCrm\Http\Middleware\EnsureTenantModule::class);
+
         if (config('laravel-crm.teams')) {
             $router->pushMiddlewareToGroup('web', TeamsPermission::class);
             $router->pushMiddlewareToGroup('crm-api', TeamsPermission::class);
@@ -901,6 +905,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations/add_views_count_to_laravel_crm_features_table.php.stub' => $this->getMigrationFileName($filesystem, 'add_views_count_to_laravel_crm_features_table.php', 133),
                 __DIR__.'/../database/migrations/create_laravel_crm_feature_views_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_feature_views_table.php', 134),
                 __DIR__.'/../database/migrations/add_chat_media_and_quick_replies_to_laravel_crm.php.stub' => $this->getMigrationFileName($filesystem, 'add_chat_media_and_quick_replies_to_laravel_crm.php', 140),
+                __DIR__.'/../database/migrations/add_modules_to_crm_tenants.php.stub' => $this->getMigrationFileName($filesystem, 'add_modules_to_crm_tenants.php', 141),
             ], 'migrations');
 
             // Publishing the seeders
