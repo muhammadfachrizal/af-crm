@@ -36,6 +36,7 @@
                     <x-mary-button icon="o-arrow-right-end-on-rectangle" class="btn-ghost btn-sm" tooltip="Bekerja sebagai tenant ini" wire:click="enter({{ $tenant->id }})" />
                     <x-mary-button icon="o-users" class="btn-ghost btn-sm" tooltip="User tenant (login sebagai, reset password)" wire:click="openUsers({{ $tenant->id }})" />
                     <x-mary-button icon="o-circle-stack" class="btn-ghost btn-sm" tooltip="Generate data default" wire:click="openDefaults({{ $tenant->id }})" />
+                    <x-mary-button icon="o-circle-stack" class="btn-ghost btn-sm" tooltip="Kelola data" link="{{ url(route('laravel-crm.tenant-data.show', $tenant->id)) }}" />
                     <x-mary-button icon="o-squares-2x2" class="btn-ghost btn-sm" tooltip="Akses modul" wire:click="openModules({{ $tenant->id }})" />
                     <x-mary-button icon="o-key" class="btn-ghost btn-sm" tooltip="Sinkronkan role dari template" wire:click="syncRoles({{ $tenant->id }})" wire:confirm="Tambahkan role & permission yang kurang dari tenant template? (tidak ada yang dihapus)" />
                     <x-mary-button icon="o-pencil" class="btn-ghost btn-sm" tooltip="Ubah" wire:click="openEdit({{ $tenant->id }})" />

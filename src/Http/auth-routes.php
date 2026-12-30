@@ -27,6 +27,20 @@ Route::middleware('guest')->group(function () {
         ->name('password.reset');
 });
 
+Route::get('demo', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\DemoController@form')
+    ->middleware('guest')->name('laravel-crm.demo.register');
+Route::post('demo', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\DemoController@register')
+    ->middleware(['guest', 'throttle:15,60'])->name('laravel-crm.demo.store');
+
+Route::get('demo/verify/{token}', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\DemoController@verify')
+    ->middleware(['guest', 'throttle:30,10'])->name('laravel-crm.demo.verify');
+Route::post('demo/verify/{token}', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\DemoController@activate')
+    ->middleware(['guest', 'throttle:10,10'])->name('laravel-crm.demo.activate');
+Route::get('ajukan-demo', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\DemoController@requestForm')
+    ->name('laravel-crm.demo.request');
+Route::post('ajukan-demo', 'VentureDrake\\LaravelCrm\\Http\\Controllers\\DemoController@requestStore')
+    ->middleware('throttle:5,10')->name('laravel-crm.demo.request.store');
+
 Route::post('logout', function () {
     Auth::logout();
 

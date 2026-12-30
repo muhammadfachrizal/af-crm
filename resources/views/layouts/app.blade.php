@@ -132,6 +132,13 @@
                     @can('create crm tasks')<x-mary-menu-item title="Tugas" link="{{ url(route('laravel-crm.tasks.create')) }}" />@endcan
                 </x-mary-dropdown>
             @endcanany
+            <div class="crm-greet" wire:ignore x-data="{ now: new Date() }" x-init="setInterval(() => now = new Date(), 1000)">
+                <span class="text-sm font-semibold">
+                    <span x-text="'Selamat ' + (now.getHours() < 11 ? 'pagi' : now.getHours() < 15 ? 'siang' : now.getHours() < 18 ? 'sore' : 'malam')"></span>, {{ \Illuminate\Support\Str::before(auth()->user()->name, ' ') }}
+                </span>
+                <span class="text-xs opacity-60" x-text="now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' }) + ' · ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })"></span>
+            </div>
+            <livewire:crm-chat-fab />
             <livewire:crm-notification-bell />
             <x-mary-theme-toggle class="btn btn-ghost" />
             @if (class_exists('\Laravel\Jetstream\Jetstream') && Laravel\Jetstream\Jetstream::managesProfilePhotos())
@@ -211,7 +218,7 @@
             });
         });
     </script>
-    <livewire:crm-chat-fab />
+    
     @include('laravel-crm::layouts.partials.crm-realtime')
     @include('laravel-crm::layouts.partials.crm-calls')
 

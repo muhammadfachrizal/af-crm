@@ -15,6 +15,14 @@
         }
     }">
 
+    <div class="px-4 pt-3 flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center font-bold shrink-0">{{ mb_strtoupper(mb_substr(auth()->user()->name, 0, 1)) }}</div>
+        <div style="min-width:0">
+            <div class="font-semibold truncate">{{ \VentureDrake\LaravelCrm\Models\Tenant::find(\VentureDrake\LaravelCrm\Support\CurrentTenant::id())?->name ?? config('app.name') }}</div>
+            <div class="text-xs opacity-60 truncate">{{ auth()->user()->name }}</div>
+        </div>
+    </div>
+
     <div class="px-3 pt-3 pb-2">
         <input type="search" x-model="search" placeholder="Cari menu..." class="input input-sm w-full">
     </div>

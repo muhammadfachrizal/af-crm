@@ -50,6 +50,12 @@ class TenantUsers
 
         // User baru otomatis milik tenant yang sedang aktif.
         $userClass::creating(function ($user) {
+            $active = CurrentTenant::id();
+
+            if (auth()->hasUser() && $active && Demo::isDemo($active)) {
+                abort_if($user->newQueryWithoutScopes()->where('tenant_id', $active)->count() >= (int) config('laravel-crm.demo.max_users', 3), 403, 'Batas jumlah pengguna akun demo sudah tercapai.');
+            }
+
             if (empty($user->tenant_id) && empty($user->is_super_admin)
                 && ($tenantId = CurrentTenant::id())
                 && static::has($user->getTable(), 'tenant_id')) {

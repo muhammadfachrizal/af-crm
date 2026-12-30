@@ -65,6 +65,13 @@ class QuoteSend extends Component
 
     public function send()
     {
+        if (\VentureDrake\LaravelCrm\Support\Demo::active()) {
+            $this->addError('to', 'Akun demo tidak bisa mengirim email.');
+            $this->dispatch('mary-toast', toast: ['type' => 'error', 'title' => 'Akun demo tidak bisa mengirim email.', 'position' => 'toast-top toast-end', 'css' => 'alert-error', 'timeout' => 4000]);
+
+            return;
+        }
+
         $this->validate();
 
         try {

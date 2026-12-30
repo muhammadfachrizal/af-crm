@@ -72,6 +72,20 @@ Route::post('tenants/impersonate/stop', 'VentureDrake\LaravelCrm\Http\Controller
     ->middleware('auth.laravel-crm')
     ->name('laravel-crm.tenants.impersonate.stop');
 
+/* Demo & data tenant (khusus Super Admin) */
+Route::group(['middleware' => ['auth.laravel-crm', 'laravel-crm.superadmin']], function () {
+    $demo = 'VentureDrake\\LaravelCrm\\Http\\Controllers\\DemoAdminController';
+    Route::get('demo-list', $demo.'@index')->name('laravel-crm.demo-list.index');
+    Route::get('demo-requests', $demo.'@requests')->name('laravel-crm.demo-requests.index');
+    Route::post('demo-pending/{id}/approve', $demo.'@approve')->whereNumber('id')->name('laravel-crm.demo-list.approve');
+    Route::post('demo-pending/{id}/reject', $demo.'@reject')->whereNumber('id')->name('laravel-crm.demo-list.reject');
+    Route::post('demo-requests/{id}', $demo.'@requestStatus')->whereNumber('id')->name('laravel-crm.demo-list.request-status');
+    Route::post('demo-list/{tenant}/extend', $demo.'@extend')->whereNumber('tenant')->name('laravel-crm.demo-list.extend');
+    Route::post('demo-list/{tenant}/convert', $demo.'@convert')->whereNumber('tenant')->name('laravel-crm.demo-list.convert');
+    Route::get('tenant-data/{tenant}', $demo.'@data')->whereNumber('tenant')->name('laravel-crm.tenant-data.show');
+    Route::post('tenant-data/{tenant}', $demo.'@dataAction')->whereNumber('tenant')->name('laravel-crm.tenant-data.action');
+});
+
 /* Tenants (khusus Super Admin) */
 
 Route::group(['prefix' => 'tenants', 'middleware' => ['auth.laravel-crm', 'laravel-crm.superadmin']], function () {

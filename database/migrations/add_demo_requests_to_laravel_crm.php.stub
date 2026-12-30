@@ -1,0 +1,42 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+class AddDemoRequestsToLaravelCrm extends Migration
+{
+    public function up()
+    {
+        // Pendaftaran yang menunggu klik verifikasi email. Tenant belum dibuat.
+        Schema::create('crm_demo_pending', function (Blueprint $table) {
+            $table->id();
+            $table->string('token', 64)->unique();
+            $table->string('email', 150)->index();
+            $table->text('payload');
+            $table->string('ip', 45)->nullable();
+            $table->dateTime('expires_at');
+            $table->timestamps();
+        });
+
+        Schema::create('crm_demo_requests', function (Blueprint $table) {
+            $table->id();
+            $table->string('name', 100);
+            $table->string('email', 150);
+            $table->string('company', 150);
+            $table->string('phone', 30);
+            $table->string('company_size', 30)->nullable();
+            $table->date('preferred_date')->nullable();
+            $table->string('message', 1000)->nullable();
+            $table->string('status', 20)->default('new');
+            $table->string('ip', 45)->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down()
+    {
+        Schema::dropIfExists('crm_demo_requests');
+        Schema::dropIfExists('crm_demo_pending');
+    }
+}

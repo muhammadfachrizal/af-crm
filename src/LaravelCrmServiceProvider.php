@@ -551,6 +551,12 @@ class LaravelCrmServiceProvider extends ServiceProvider
             \VentureDrake\LaravelCrm\Support\TenantUsers::register($crmUserClass);
         }
 
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, function () {
+            if (auth()->hasUser() && \VentureDrake\LaravelCrm\Support\Demo::active()) {
+                return false;
+            }
+        });
+
         Paginator::useBootstrap();
 
         if (class_exists('App\Models\User') && ! class_exists('App\User')) {
@@ -585,6 +591,7 @@ class LaravelCrmServiceProvider extends ServiceProvider
         });
 
         $router->pushMiddlewareToGroup('web', \VentureDrake\LaravelCrm\Http\Middleware\ResolveAuthUser::class);
+        $router->pushMiddlewareToGroup('web', \VentureDrake\LaravelCrm\Http\Middleware\TenantGate::class);
         $router->pushMiddlewareToGroup('crm', \VentureDrake\LaravelCrm\Http\Middleware\EnsureTenantModule::class);
         $router->pushMiddlewareToGroup('crm-api', \VentureDrake\LaravelCrm\Http\Middleware\EnsureTenantModule::class);
 
@@ -906,6 +913,9 @@ class LaravelCrmServiceProvider extends ServiceProvider
                 __DIR__.'/../database/migrations/create_laravel_crm_feature_views_table.php.stub' => $this->getMigrationFileName($filesystem, 'create_laravel_crm_feature_views_table.php', 134),
                 __DIR__.'/../database/migrations/add_chat_media_and_quick_replies_to_laravel_crm.php.stub' => $this->getMigrationFileName($filesystem, 'add_chat_media_and_quick_replies_to_laravel_crm.php', 140),
                 __DIR__.'/../database/migrations/add_modules_to_crm_tenants.php.stub' => $this->getMigrationFileName($filesystem, 'add_modules_to_crm_tenants.php', 141),
+                __DIR__.'/../database/migrations/add_demo_to_laravel_crm.php.stub' => $this->getMigrationFileName($filesystem, 'add_demo_to_laravel_crm.php', 142),
+                __DIR__.'/../database/migrations/add_demo_requests_to_laravel_crm.php.stub' => $this->getMigrationFileName($filesystem, 'add_demo_requests_to_laravel_crm.php', 143),
+                __DIR__.'/../database/migrations/add_company_fields_to_crm_demo_requests.php.stub' => $this->getMigrationFileName($filesystem, 'add_company_fields_to_crm_demo_requests.php', 144),
             ], 'migrations');
 
             // Publishing the seeders

@@ -71,7 +71,7 @@
 
             var st = { phase: 'idle', call: null, name: '', pc: null, local: null, lastSig: 0, role: null,
                        queue: [], muted: false, connectedAt: 0, pollT: null, idleT: null, tickT: null, ringT: null, ac: null,
-                       gotOffer: false, ending: false, gen: 0, busyC: false, dirtyC: false, busyI: false, dirtyI: false };
+                       gotOffer: false, ending: false, gen: 0, busyC: false, dirtyC: false, busyI: false, dirtyI: false, ice: [] };
 
             // ------------------------------------------------------------ tampilan
             function render() {
@@ -128,7 +128,13 @@
                         var p = a.play(); if (p && p.catch) p.catch(function () {});
                     };
                     pc.onicecandidate = function (e) {
-                        if (e.candidate && st.call) { signal('ice', JSON.stringify(e.candidate)); }
+                        if (!e.candidate || !st.call) return;
+                        st.ice.push(e.candidate.toJSON());
+                        if (st.ice.length > 1) return; // sudah ada pengiriman terjadwal
+                        setTimeout(function () {
+                            var batch = st.ice.splice(0);
+                            if (g === st.gen && st.call && batch.length) signal('ice', JSON.stringify(batch));
+                        }, 250);
                     };
                     pc.onconnectionstatechange = function () {
                         if (pc.connectionState === 'connected' && st.phase !== 'connected') {
@@ -164,8 +170,10 @@
                     return st.pc.setRemoteDescription(data).then(flushQueue);
                 }
                 if (s.type === 'ice') {
-                    if (st.pc.remoteDescription) { return st.pc.addIceCandidate(data).catch(function () {}); }
-                    st.queue.push(data);
+                    [].concat(data).forEach(function (c) {
+                        if (st.pc.remoteDescription) { st.pc.addIceCandidate(c).catch(function () {}); }
+                        else { st.queue.push(c); }
+                    });
                 }
                 return Promise.resolve();
             }
@@ -298,7 +306,7 @@
                 if (st.pc) { try { st.pc.close(); } catch (e) {} }
                 stopTracks(st.local);
                 var a = $('crm-call-audio'); if (a) a.srcObject = null;
-                st.pc = null; st.local = null; st.call = null; st.role = null; st.queue = []; st.muted = false; st.phase = 'idle';
+                st.pc = null; st.local = null; st.call = null; st.role = null; st.queue = []; st.ice = []; st.muted = false; st.phase = 'idle';
                 render();
             }
 
@@ -313,7 +321,21 @@
             });
 
             window.addEventListener('crm-rt', function (e) {
-                var k = (e.detail || {}).kind;
+                var d = e.detail || {}, k = d.kind;
+                if (k === 'call' && d.status) {
+                    var same = st.call && st.call.id === d.call;
+                    if (d.status === 'ringing' && st.phase === 'idle') { // langsung berdering tanpa menunggu server
+                        st.phase = 'ringing-in'; st.call = { id: d.call }; st.name = d.caller_name || 'Rekan'; st.role = 'callee';
+                        render(); ring(true); return;
+                    }
+                    if (same && ['ringing', 'accepted'].indexOf(d.status) < 0) {
+                        var declined = st.phase === 'calling' && d.status === 'declined';
+                        cleanup();
+                        if (declined) alert('Panggilan ditolak.');
+                        return;
+                    }
+                    if (same && d.status === 'accepted' && st.phase === 'calling') { st.phase = 'connecting'; render(); }
+                }
                 if (k === 'call' || k === 'signal') { pollIdle(); pollCall(); }
             });
             window.addEventListener('crm-rt-up', pollIdle);

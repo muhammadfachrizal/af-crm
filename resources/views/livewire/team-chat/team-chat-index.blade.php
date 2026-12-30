@@ -115,7 +115,7 @@
                 <div wire:loading wire:target="upload" class="px-4 pb-2 text-xs opacity-70">Mengunggah berkas…</div>
             @else
                 <div class="flex-1 flex flex-col items-center justify-center text-center p-8 opacity-70">
-                    <x-mary-icon name="o-chat-bubble-left-right" class="w-14 h-14 mb-3" />
+                    <x-mary-icon name="o-chat-bubble-left-right" class="mb-3" style="width:3.5rem;height:3.5rem" />
                     <div class="font-semibold">Pilih percakapan atau mulai yang baru</div>
                     <div class="text-sm">Chat dengan rekan, buat grup, atau telepon langsung dari sini.</div>
                 </div>

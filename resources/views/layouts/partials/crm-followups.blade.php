@@ -16,7 +16,7 @@
 
 <div class="mb-6">
     <div class="font-semibold mb-2">Perlu ditindaklanjuti</div>
-    <div class="grid lg:grid-cols-4 gap-3">
+    <div class="gap-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))">
         @foreach($cards as [$label, $count, $route, $icon])
             <a href="{{ url(route('laravel-crm.'.$route)) }}" class="card bg-base-100 p-4 flex-row items-center gap-3">
                 <x-mary-icon :name="$icon" class="w-7 h-7 {{ $count ? 'text-warning' : 'opacity-40' }}" />

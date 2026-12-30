@@ -280,6 +280,20 @@ return [
     'tenancy' => env('LARAVEL_CRM_TENANCY', true),
 
     // Push notification (FCM HTTP v1). Isi path file JSON service account.
+    'demo' => [
+        'enabled' => env('LARAVEL_CRM_DEMO', false),
+        'days' => (int) env('LARAVEL_CRM_DEMO_DAYS', 7),
+        'daily_limit' => (int) env('LARAVEL_CRM_DEMO_DAILY_LIMIT', 30),
+        'max_users' => (int) env('LARAVEL_CRM_DEMO_MAX_USERS', 3),
+        'template_tenant_id' => env('LARAVEL_CRM_DEMO_TEMPLATE'),
+        // Notifikasi saat ada pendaftar / pengajuan demo (pisahkan dengan koma)
+        'notify_email' => env('LARAVEL_CRM_DEMO_NOTIFY_EMAIL'),
+        'telegram_token' => env('LARAVEL_CRM_TELEGRAM_BOT_TOKEN'),
+        'telegram_chat_id' => env('LARAVEL_CRM_TELEGRAM_CHAT_ID'),
+        // Modul yang dimatikan untuk akun demo (lihat Support/TenantModules).
+        'disabled_modules' => ['customer_chat', 'team_chat', 'email_marketing', 'sms_marketing'],
+    ],
+
     'fcm' => [
         'credentials' => env('LARAVEL_CRM_FCM_CREDENTIALS'),
     ],

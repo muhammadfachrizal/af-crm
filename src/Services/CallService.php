@@ -74,7 +74,7 @@ class CallService
 
         app(TeamChatService::class)->system($thread, 'Panggilan suara', $call->id, $callerId);
 
-        Realtime::ping([$calleeId], 'call', ['call' => (string) $call->external_id]);
+        Realtime::ping([$calleeId], 'call', ['call' => (string) $call->external_id, 'status' => 'ringing', 'caller_name' => (string) $this->userModel()::find($callerId)?->name]);
 
         $caller = $this->userModel()::find($callerId);
         Notifier::send([$calleeId], 'Panggilan dari '.($caller?->name ?? 'rekan'), 'Ketuk untuk menjawab', 'call', ['id' => (string) $call->external_id, 'thread' => (string) $thread->external_id]);
@@ -93,7 +93,7 @@ class CallService
 
         $call->forceFill(['status' => 'accepted', 'answered_at' => now()])->save();
 
-        Realtime::ping([(int) $call->caller_id], 'call', ['call' => (string) $call->external_id]);
+        Realtime::ping([(int) $call->caller_id], 'call', ['call' => (string) $call->external_id, 'status' => 'accepted']);
 
         return $call;
     }
@@ -123,7 +123,7 @@ class CallService
     {
         $call->forceFill(['status' => $status, 'ended_at' => now()])->save();
 
-        Realtime::ping([(int) $call->caller_id, (int) $call->callee_id], 'call', ['call' => (string) $call->external_id]);
+        Realtime::ping([(int) $call->caller_id, (int) $call->callee_id], 'call', ['call' => (string) $call->external_id, 'status' => $status]);
 
         $duration = $call->answered_at ? (int) $call->answered_at->diffInSeconds($call->ended_at) : 0;
 

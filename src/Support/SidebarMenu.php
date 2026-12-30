@@ -22,6 +22,8 @@ class SidebarMenu
             ['Super Admin', 'fas.user-shield', [
                 $item('Dashboard Tenant', 'fas.chart-line', 'tenants.dashboard', CurrentTenant::isSuperAdmin()),
                 $item('Tenant', 'fas.building', 'tenants.index', CurrentTenant::isSuperAdmin()),
+                $item('Daftar Demo', 'fas.user-clock', 'demo-list.index', CurrentTenant::isSuperAdmin()),
+                $item('Pengajuan Demo', 'fas.calendar-check', 'demo-requests.index', CurrentTenant::isSuperAdmin()),
             ]],
             ['Penjualan', 'fas.chart-line', [
                 $item('Leads', 'fas.crosshairs', 'leads.index', $on('leads') && $can('view crm leads')),

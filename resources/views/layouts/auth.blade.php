@@ -348,6 +348,13 @@ body {
 
                 <div class="auth-form">
                     {{ $slot }}
+                    @if(config('laravel-crm.demo.enabled') && \Illuminate\Support\Facades\Route::has('laravel-crm.demo.register'))
+                        <p style="margin-top:18px;text-align:center;font-size:13px;color:#84918d">
+                            <a href="{{ url(route('laravel-crm.demo.register')) }}" style="color:#0f766e;font-weight:600">Coba gratis</a>
+                            &nbsp;·&nbsp;
+                            <a href="{{ url(route('laravel-crm.demo.request')) }}" style="color:#0f766e;font-weight:600">Ajukan demo</a>
+                        </p>
+                    @endif
                 </div>
 
                 <div class="auth-footer">

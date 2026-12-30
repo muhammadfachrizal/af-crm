@@ -249,3 +249,18 @@
         run();
     })();
 </script>
+<style>
+    /* Cadangan bila CSS paket belum di-build ulang; :where() kalah dari kelas Tailwind asli. */
+    @layer utilities {
+        :where(.w-5) { width: 1.25rem; } :where(.h-5) { height: 1.25rem; }
+        :where(.w-7) { width: 1.75rem; } :where(.h-7) { height: 1.75rem; }
+        :where(.w-10) { width: 2.5rem; } :where(.h-10) { height: 2.5rem; }
+        :where(.w-11) { width: 2.75rem; } :where(.h-11) { height: 2.75rem; }
+        :where(.w-12) { width: 3.0rem; } :where(.h-12) { height: 3.0rem; }
+        :where(.w-14) { width: 3.5rem; } :where(.h-14) { height: 3.5rem; }
+        :where(.w-16) { width: 4.0rem; } :where(.h-16) { height: 4.0rem; }
+    }
+    .crm-greet { display: flex; flex-direction: column; line-height: 1.2; text-align: right; margin-right: .5rem; }
+    @media (max-width: 900px) { .crm-greet { display: none; } }
+    .crm-content { padding-bottom: 2rem; }
+</style>
